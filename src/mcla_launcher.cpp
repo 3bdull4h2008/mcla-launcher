@@ -59,7 +59,7 @@ static ComPtr<ICoreWebView2>           g_web;
 static const wchar_t kOrigin[] = L"https://mcla.launcher/";
 static const wchar_t kRuntimeUrl[] = L"https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 static const char kInstallVersion[] = "1.0.0-rc1";
-static const char kLauncherVersion[] = "1.0.0-rc1";
+static const char kLauncherVersion[] = "1.1.0-beta1";
 static const wchar_t kEngineUrl[] = L"https://github.com/3bdull4h2008/MCLArecomp_native/releases/download/engine-v1/mcla.exe";
 static const char kEngineSha256[] = "9abb0b72d5627edd6f982f49c5637a0ea25b18a50ef00be01f96c2cdd1869386";
 struct EngineFile { const wchar_t* name; const wchar_t* url; const char* sha; };
