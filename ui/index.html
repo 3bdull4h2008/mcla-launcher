@@ -4750,7 +4750,7 @@ function renderSetupRows(screen, tabObj, animClass) {
   const st = window.__mclaInstallStatus || {};
   const sub = document.createElement('div');
   sub.className = 'sub-header-bar';
-  sub.innerHTML = `<span>&lt; ${S.welcome} // MCLA SETUP &gt;</span><span class="sub-header-dim">${window.__mclaInstallPhase === 'verify' ? S.verify : (window.__mclaInstallPhase === 'copy' ? S.copy : S.firstTime)}</span>`;
+  sub.innerHTML = `<span>&lt; ${S.welcome} // ${window.__larecompMode ? 'LARECOMP' : 'MCLA'} SETUP &gt;</span><span class="sub-header-dim">${window.__mclaInstallPhase === 'verify' ? S.verify : (window.__mclaInstallPhase === 'copy' ? S.copy : S.firstTime)}</span>`;
   screen.appendChild(sub);
   const mkRow = (label, subLabel, value, cls, onClick) => {
     const row = document.createElement('div');
@@ -4794,7 +4794,9 @@ function renderSetupRows(screen, tabObj, animClass) {
     window.MCLALauncherAPI.emitAction('chooseIso', {});
     showToast(S.choose + ' ISO');
   });
-  mkRow(S.install, window.__mclaInstallError || (Array.isArray(st.missing) && st.missing.length ? st.missing.join(' / ') : (st.complete ? S.complete : S.checking)), S.start, '', () => {
+  const copying = window.__mclaInstallPhase === 'copy' && window.__mclaInstallProgress > 0;
+  const copyText = copying ? `${S.copy} ${window.__mclaInstallProgress}%${window.__mclaInstallFile ? ' ' + String(window.__mclaInstallFile).toUpperCase() : ''}` : '';
+  mkRow(S.install, window.__mclaInstallError || copyText || (Array.isArray(st.missing) && st.missing.length ? st.missing.join(' / ') : (st.complete ? S.complete : S.checking)), S.start, '', () => {
     window.__mclaInstallPhase = 'copy';
     window.__mclaInstallError = '';
     renderScreen('none');

@@ -730,7 +730,12 @@ static bool verifyIso(const std::wstring& iso, std::string& error) {
     return valid;
 }
 
-static bool extractIsoFiles(const std::wstring& iso, const std::wstring& dataDir, std::string& error) {
+using InstallProgress = std::function<void(long long done, long long total, const char* name)>;
+
+static bool extractIsoFiles(const std::wstring& iso, const std::wstring& dataDir, std::string& error,
+                            const InstallProgress& progress = nullptr) {
+    long long total = 0, done = 0, lastReport = 0;
+    for (int i = 0; i < kMclaIsoManifestCount; ++i) total += kMclaIsoManifest[i].size;
     HANDLE h = CreateFileW(iso.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) { error = "cannot open ISO"; return false; }
     if (!verifyIsoLayout(h, error)) { CloseHandle(h); return false; }
@@ -750,6 +755,8 @@ static bool extractIsoFiles(const std::wstring& iso, const std::wstring& dataDir
             DWORD r = 0, w = 0;
             if (!ReadFile(h, buf, want, &r, nullptr) || r == 0 || !WriteFile(o, buf, r, &w, nullptr) || w != r) { ok = false; break; }
             left -= r;
+            done += r;
+            if (progress && done - lastReport >= (32LL << 20)) { lastReport = done; progress(done, total, e.name); }
         }
         CloseHandle(o);
         if (!ok) { error = std::string("extract failed: ") + e.name; break; }
@@ -2060,11 +2067,12 @@ static std::wstring larecompGameRoot(const std::wstring& exeDir) {
     return {};
 }
 
-static bool larecompInstall(const std::wstring& folder, std::string& error) {
+static bool larecompInstall(const std::wstring& folder, const std::wstring& iso, std::string& error,
+                            const InstallProgress& progress = nullptr) {
     const std::wstring exeDir = dirOf(g_larecompExe);
     const std::wstring dest = exeDir + L"\\MCLA_Game_Files";
-    if (!g_isoPath.empty()) {
-        if (!extractIsoFiles(g_isoPath, dest, error)) return false;
+    if (!iso.empty()) {
+        if (!extractIsoFiles(iso, dest, error, progress)) return false;
     } else {
         if (folder.empty() || !exists(folder + L"\\default.xex")) { error = "choose the game ISO or a folder with default.xex"; return false; }
         SHCreateDirectoryExW(nullptr, dest.c_str(), nullptr);
@@ -2072,6 +2080,7 @@ static bool larecompInstall(const std::wstring& folder, std::string& error) {
             const std::wstring name = widen(kMclaIsoManifest[i].name);
             const std::wstring from = folder + L"\\" + name, to = dest + L"\\" + name;
             if (!exists(from) || samePath(from, to)) continue;
+            if (progress) progress(i, kMclaIsoManifestCount, kMclaIsoManifest[i].name);
             if (!CopyFileW(from.c_str(), to.c_str(), FALSE)) { error = "copy failed: " + narrow(name); return false; }
         }
     }
@@ -2103,7 +2112,7 @@ static bool larecompInstall(const std::wstring& folder, std::string& error) {
             known = known || h == hex;
         }
         if (!known) {
-            if (g_isoPath.empty() && samePath(folder, dest)) {
+            if (iso.empty() && samePath(folder, dest)) {
                 error = "default.xex is not the version LARecomp supports (sha256 " + hex.substr(0, 12) + "...)";
                 return false;
             }
@@ -2113,6 +2122,28 @@ static bool larecompInstall(const std::wstring& folder, std::string& error) {
         }
     }
     return true;
+}
+
+static void startLarecompDump();
+static std::atomic<bool> g_larecompInstalling(false);
+
+static void startLarecompInstall() {
+    bool expected = false;
+    if (!g_larecompInstalling.compare_exchange_strong(expected, true)) return;
+    const std::wstring folder = g_installSource, iso = g_isoPath;
+    std::thread([folder, iso]() {
+        std::string err;
+        const bool ok = larecompInstall(folder, iso, err, [](long long done, long long total, const char* name) {
+            const int pct = total > 0 ? (int)(done * 100 / total) : 0;
+            postLarecompJs("window.__mclaInstallFile=\"" + jesc(name) + "\";window.MCLALauncherAPI.setInstallProgress(" +
+                           std::to_string(pct) + ",'copy')");
+        });
+        postLarecompJs("window.__mclaInstallFile='';window.MCLALauncherAPI.installFinished(" + std::string(ok ? "true" : "false") +
+                       ",'" + jesc(err) + "');window.MCLALauncherAPI.loadInstallStatus(" +
+                       installStatusJson(g_gameDir, g_uiDir) + ")");
+        g_larecompInstalling.store(false);
+        if (ok) startLarecompDump();
+    }).detach();
 }
 
 static std::vector<std::string> splitBar(const std::string& s) {
@@ -2587,12 +2618,15 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
         } else if (action == "runInstall") {
             const JVal* sv = detail("source");
             if (sv && sv->type == JVal::STR && !sv->s.empty()) { g_installSource = widen(sv->s); WritePrivateProfileStringW(L"launcher", L"installSource", g_installSource.c_str(), g_ini.c_str()); }
+            if (g_larecompMode) {
+                startLarecompInstall();
+                return S_OK;
+            }
             std::string err;
-            const bool ok = g_larecompMode ? larecompInstall(g_installSource, err) : runInstall(g_installSource, g_gameDir, g_uiDir, err);
+            const bool ok = runInstall(g_installSource, g_gameDir, g_uiDir, err);
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.installFinished){window.MCLALauncherAPI.installFinished(" + std::string(ok ? "true" : "false") + ",'" + jesc(err) + "')}");
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
-            if (ok && g_larecompMode) startLarecompDump();
-            else if (ok) refreshSettings(true);
+            if (ok) refreshSettings(true);
         } else if (action == "cancelInstall") {
             WritePrivateProfileStringW(L"launcher", L"installCancelled", L"1", g_ini.c_str());
         } else if (action == "setUiPrefs") {
