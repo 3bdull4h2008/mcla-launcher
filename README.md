@@ -39,6 +39,12 @@ tabs. MODS lists the folders in LARecomp's mod root (`modloader`, `mods` or `mod
 own mod browser does. Slider values use the contract's `format` and labels expand its `{...}`
 templates.
 
+When no game files are found the way LARecomp looks for them, the first-run wizard opens. It
+extracts the 12 game files from the ISO (the same measured map as the MCLA installer) or copies them
+from a folder into `MCLA_Game_Files` next to `larecomp.exe`, checks the manifest's `required_files`,
+and checks `default.xex` against the manifest's `xex_sha256`. A different xex is set aside as
+`default.xex.rejected`, so the folder does not count as installed.
+
 ```
 node tools/test_larecomp_expr.mjs <LARecomp>/documentation/contract/condition-tests.json
 node tools/test_larecomp_adapter.mjs

@@ -609,8 +609,14 @@ static bool adoptExistingInstall(const std::wstring& gameDir, const std::wstring
     return writeReadyMarker(gameDir, uiDir);
 }
 
+static std::wstring larecompGameRoot(const std::wstring& exeDir);
+
 static std::string installStatusJson(const std::wstring& gameDir, const std::wstring& uiDir, bool forceHash = true) {
-    if (g_larecompMode) return std::string("{\"ready\":true,\"complete\":true,\"version\":\"") + kInstallVersion + "\",\"missing\":[]}";
+    if (g_larecompMode) {
+        const bool ready = !larecompGameRoot(dirOf(g_larecompExe)).empty();
+        return std::string("{\"ready\":") + (ready ? "true" : "false") + ",\"complete\":" + (ready ? "true" : "false") +
+               ",\"version\":\"" + kInstallVersion + "\",\"missing\":[" + (ready ? "" : "\"MCLA_Game_Files\"") + "]}";
+    }
     InstallCheck c = checkInstall(gameDir, uiDir, forceHash);
     std::string s = "{\"ready\":" + std::string(c.markerValid ? "true" : "false") + ",\"complete\":" + std::string(c.complete ? "true" : "false") + ",\"version\":\"" + kInstallVersion + "\",\"missing\":[";
     for (size_t i = 0; i < c.missing.size(); ++i) { if (i) s += ","; s += "\"" + jesc(c.missing[i]) + "\""; }
@@ -724,11 +730,10 @@ static bool verifyIso(const std::wstring& iso, std::string& error) {
     return valid;
 }
 
-static bool extractIso(const std::wstring& iso, const std::wstring& gameDir, std::string& error) {
+static bool extractIsoFiles(const std::wstring& iso, const std::wstring& dataDir, std::string& error) {
     HANDLE h = CreateFileW(iso.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) { error = "cannot open ISO"; return false; }
     if (!verifyIsoLayout(h, error)) { CloseHandle(h); return false; }
-    const std::wstring dataDir = gameDir + L"\\game_data";
     SHCreateDirectoryExW(nullptr, dataDir.c_str(), nullptr);
     bool ok = true;
     for (int i = 0; i < kMclaIsoManifestCount && ok; ++i) {
@@ -750,7 +755,11 @@ static bool extractIso(const std::wstring& iso, const std::wstring& gameDir, std
         if (!ok) { error = std::string("extract failed: ") + e.name; break; }
     }
     CloseHandle(h);
-    if (!ok) return false;
+    return ok;
+}
+
+static bool extractIso(const std::wstring& iso, const std::wstring& gameDir, std::string& error) {
+    if (!extractIsoFiles(iso, gameDir + L"\\game_data", error)) return false;
     SHCreateDirectoryExW(nullptr, (gameDir + L"\\cache").c_str(), nullptr);
     writeFileAtomic(gameDir + L"\\cache\\mcla.toml", "mcla_fps = 60\r\nresolution_scale = 1\r\nvsync = true\r\n");
     SHCreateDirectoryExW(nullptr, (gameDir + L"\\dxil_cache").c_str(), nullptr);
@@ -2051,6 +2060,61 @@ static std::wstring larecompGameRoot(const std::wstring& exeDir) {
     return {};
 }
 
+static bool larecompInstall(const std::wstring& folder, std::string& error) {
+    const std::wstring exeDir = dirOf(g_larecompExe);
+    const std::wstring dest = exeDir + L"\\MCLA_Game_Files";
+    if (!g_isoPath.empty()) {
+        if (!extractIsoFiles(g_isoPath, dest, error)) return false;
+    } else {
+        if (folder.empty() || !exists(folder + L"\\default.xex")) { error = "choose the game ISO or a folder with default.xex"; return false; }
+        SHCreateDirectoryExW(nullptr, dest.c_str(), nullptr);
+        for (int i = 0; i < kMclaIsoManifestCount; ++i) {
+            const std::wstring name = widen(kMclaIsoManifest[i].name);
+            const std::wstring from = folder + L"\\" + name, to = dest + L"\\" + name;
+            if (!exists(from) || samePath(from, to)) continue;
+            if (!CopyFileW(from.c_str(), to.c_str(), FALSE)) { error = "copy failed: " + narrow(name); return false; }
+        }
+    }
+    std::vector<std::string> required = { "default.xex", "xarchive_cache.rpf" };
+    std::vector<std::string> hashes;
+    if (exists(exeDir + L"\\install-manifest.json")) {
+        size_t at = 0;
+        const JVal manifest = jparse(slurp(exeDir + L"\\install-manifest.json"), at);
+        if (const JVal* game = jget(manifest, "game")) {
+            if (const JVal* r = jget(*game, "required_files"); r && r->type == JVal::ARR) {
+                required.clear();
+                for (const auto& kv : r->obj) if (kv.second.type == JVal::STR) required.push_back(kv.second.s);
+            }
+            if (const JVal* x = jget(*game, "xex_sha256"); x && x->type == JVal::ARR)
+                for (const auto& kv : x->obj) if (kv.second.type == JVal::STR) hashes.push_back(kv.second.s);
+        }
+    }
+    for (const std::string& f : required) {
+        if (f.find_first_of("\\/:") != std::string::npos) continue;
+        if (!exists(dest + L"\\" + widen(f))) { error = "missing after install: " + f; return false; }
+    }
+    if (!hashes.empty()) {
+        std::string hex;
+        if (!sha256OfFileCached(dest + L"\\default.xex", hex, true)) { error = "cannot read default.xex"; return false; }
+        for (auto& c : hex) c = (char)tolower((unsigned char)c);
+        bool known = false;
+        for (std::string h : hashes) {
+            for (auto& c : h) c = (char)tolower((unsigned char)c);
+            known = known || h == hex;
+        }
+        if (!known) {
+            if (g_isoPath.empty() && samePath(folder, dest)) {
+                error = "default.xex is not the version LARecomp supports (sha256 " + hex.substr(0, 12) + "...)";
+                return false;
+            }
+            MoveFileExW((dest + L"\\default.xex").c_str(), (dest + L"\\default.xex.rejected").c_str(), MOVEFILE_REPLACE_EXISTING);
+            error = "default.xex is not the version LARecomp supports (sha256 " + hex.substr(0, 12) + "...), kept as default.xex.rejected";
+            return false;
+        }
+    }
+    return true;
+}
+
 static std::vector<std::string> splitBar(const std::string& s) {
     std::vector<std::string> out;
     size_t start = 0;
@@ -2524,10 +2588,11 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
             const JVal* sv = detail("source");
             if (sv && sv->type == JVal::STR && !sv->s.empty()) { g_installSource = widen(sv->s); WritePrivateProfileStringW(L"launcher", L"installSource", g_installSource.c_str(), g_ini.c_str()); }
             std::string err;
-            const bool ok = runInstall(g_installSource, g_gameDir, g_uiDir, err);
+            const bool ok = g_larecompMode ? larecompInstall(g_installSource, err) : runInstall(g_installSource, g_gameDir, g_uiDir, err);
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.installFinished){window.MCLALauncherAPI.installFinished(" + std::string(ok ? "true" : "false") + ",'" + jesc(err) + "')}");
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
-            if (ok) refreshSettings(true);
+            if (ok && g_larecompMode) startLarecompDump();
+            else if (ok) refreshSettings(true);
         } else if (action == "cancelInstall") {
             WritePrivateProfileStringW(L"launcher", L"installCancelled", L"1", g_ini.c_str());
         } else if (action == "setUiPrefs") {
