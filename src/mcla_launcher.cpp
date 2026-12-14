@@ -1339,7 +1339,68 @@ static void eval(const std::string& js) {
     if (g_web) g_web->ExecuteScript(widen(js).c_str(), nullptr);
 }
 
+static const wchar_t kLarecompDisabledPrefix[] = L".disabled_";
+
+static bool larecompReservedMod(const std::wstring& n) {
+    return n.empty() || n[0] == L'.' || _wcsicmp(n.c_str(), L"textures_dump") == 0 ||
+           _wcsicmp(n.c_str(), L"textures_replace") == 0 || _wcsicmp(n.c_str(), L"music") == 0;
+}
+
+static std::wstring larecompModsDir() {
+    const std::wstring exeDir = dirOf(g_larecompExe);
+    for (const wchar_t* n : { L"modloader", L"mods", L"models" }) {
+        const DWORD a = GetFileAttributesW((exeDir + L"\\" + n).c_str());
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) return exeDir + L"\\" + n;
+    }
+    return exeDir + L"\\modloader";
+}
+
+static std::string larecompModsJson() {
+    const std::wstring dir = larecompModsDir();
+    std::vector<std::pair<std::string, bool>> mods;
+    WIN32_FIND_DATAW fd = {};
+    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            const std::wstring n = fd.cFileName;
+            const size_t pl = wcslen(kLarecompDisabledPrefix);
+            if (n.size() > pl && n.compare(0, pl, kLarecompDisabledPrefix) == 0) mods.push_back({ narrow(n.substr(pl)), false });
+            else if (!larecompReservedMod(n)) mods.push_back({ narrow(n), true });
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    std::sort(mods.begin(), mods.end());
+    std::string out = "{\"modsDir\":\"" + jesc(narrow(dir)) + "\",\"mods\":[";
+    for (size_t i = 0; i < mods.size(); ++i) {
+        if (i) out += ",";
+        out += "{\"name\":\"" + jesc(mods[i].first) + "\",\"enabled\":" + (mods[i].second ? "true" : "false") + "}";
+    }
+    return out + "]}";
+}
+
+static int larecompApplyModStates(const JVal& modsArr) {
+    if (modsArr.type != JVal::ARR) return 0;
+    const std::wstring dir = larecompModsDir();
+    int failed = 0;
+    for (const auto& item : modsArr.obj) {
+        const JVal* n = jget(item.second, "name");
+        const JVal* e = jget(item.second, "enabled");
+        if (!n || n->type != JVal::STR || !e || e->type != JVal::BOOL) continue;
+        const std::wstring name = widen(n->s);
+        if (larecompReservedMod(name) || name.find_first_of(L"\\/:*?\"<>|") != std::wstring::npos || name == L"..") continue;
+        const std::wstring on = dir + L"\\" + name, off = dir + L"\\" + kLarecompDisabledPrefix + name;
+        const bool want = e->s == "true";
+        const std::wstring& from = want ? off : on;
+        const std::wstring& to = want ? on : off;
+        if (!exists(from)) continue;
+        if (exists(to) || !MoveFileW(from.c_str(), to.c_str())) ++failed;
+    }
+    return failed;
+}
+
 static std::wstring resolveModsDir(const std::wstring& gameDir = g_gameDir) {
+    if (g_larecompMode) return larecompModsDir();
     const std::wstring gd = gameDir + L"\\game_data";
     const DWORD attr = GetFileAttributesW(gd.c_str());
     if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) != 0) {
@@ -1349,6 +1410,7 @@ static std::wstring resolveModsDir(const std::wstring& gameDir = g_gameDir) {
 }
 
 static std::string listModsJson(const std::wstring& gameDir = g_gameDir) {
+    if (g_larecompMode) return larecompModsJson();
     const std::wstring modsDir = resolveModsDir(gameDir);
     std::vector<std::string> diskMods;
     WIN32_FIND_DATAW fd = {};
@@ -2369,6 +2431,16 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
             return S_OK;
         }
 
+        if (g_larecompMode && (action == "saveModlist" || action == "listMods")) {
+            if (action == "saveModlist") {
+                const JVal* mods = jget(root, "mods");
+                if (!mods && pl) mods = jget(*pl, "mods");
+                if (mods && larecompApplyModStates(*mods) > 0) eval("if(window.showToast)showToast('SOME MODS COULD NOT BE SWITCHED');");
+            }
+            eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + larecompModsJson() + ");}");
+            return S_OK;
+        }
+
         // Actions below require a recognised install. Most write settings; the
         // precache action is read-only but still needs the trusted engine.
         const bool settingsWrite = action == "optionChanged" || action == "saveConfig" || action == "restoreDefaults" ||
@@ -2401,7 +2473,10 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
             if (installed && !g_cvarJson.empty()) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadCVars){window.MCLALauncherAPI.loadCVars(" + g_cvarJson + ");}");
             if (installed) refreshSettings(true);
             if (installed) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + listModsJson() + ");}");
-            if (g_larecompMode) startLarecompDump();
+            if (g_larecompMode) {
+                startLarecompDump();
+                eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + larecompModsJson() + ");}");
+            }
         } else if (action == "getInstallStatus") {
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
         } else if (action == "setInstallLanguage") {

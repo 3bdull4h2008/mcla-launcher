@@ -252,6 +252,12 @@ try {
   check(rtPlan[0] === 'build_shader_packs', 'setup plan starts with the shader packs');
   check(machineNoRt.gpu?.rt_tier !== 'none' || !noRtPlan.some(id => id.startsWith('build_city')), 'setup plan drops RT city actions without RT');
   check(Adapter.setupPlan(Adapter.build({ ui: uiForPlan, machine: machineRt, toml: '' }), null).length === 0, 'no manifest gives an empty plan');
+
+  const tplState = Adapter.build({ ui: uiForPlan, machine: machineRt, toml: '' });
+  check(Adapter.expandTemplate('{value} ({value*2} SHOWN)', tplState, 60) === '60 (120 SHOWN)', 'template expands {value} and {value*expr}');
+  check(Adapter.expandTemplate('VRAM {gpu.vram_mb}', tplState) === 'VRAM ' + machineRt.gpu.vram_mb, 'template expands a fact');
+  check(Adapter.expandTemplate('X {no.such.fact}', tplState) === null, 'a missing substitution leaves the template unapplied');
+  check(Adapter.expandTemplate('PLAIN', tplState) === 'PLAIN', 'text without braces is unchanged');
 } catch (error) {
   failures++;
   console.log('FAIL exception: ' + (error && error.stack ? error.stack : String(error)));

@@ -277,7 +277,49 @@
     return { values: [] };
   }
 
+  // The contract's label templates (ExpandTemplate in LARecomp's ui_expr.h):
+  // {value}, {value*<expr>}, {id} and {<expr>}. A substitution that cannot be
+  // made leaves the whole template unapplied (null).
+  function gText(n) { return String(Number(Number(n).toPrecision(6))); }
+
+  function expandTemplate(text, engine, number, valueId) {
+    if (typeof text !== 'string' || text.indexOf('{') < 0) return text;
+    var out = '';
+    var start = 0;
+    while (start < text.length) {
+      var open = text.indexOf('{', start);
+      if (open < 0) { out += text.slice(start); break; }
+      out += text.slice(start, open);
+      var close = text.indexOf('}', open + 1);
+      if (close < 0) return null;
+      var key = text.slice(open + 1, close);
+      var hasNumber = typeof number === 'number' && isFinite(number);
+      if (key === 'value') {
+        if (!hasNumber) return null;
+        out += Math.round(number).toString();
+      } else if (key === 'id') {
+        out += valueId === undefined ? '' : String(valueId);
+      } else if (key.indexOf('value*') === 0) {
+        var factor = evalText(key.slice(6), engine);
+        if (!hasNumber || typeof factor !== 'number') return null;
+        out += Math.round(number * factor).toString();
+      } else {
+        var v = evalText(key, engine);
+        if (v === null || v === undefined) return null;
+        out += typeof v === 'number' ? gText(v) : typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v);
+      }
+      start = close + 1;
+    }
+    return out;
+  }
+
   function valueLabel(value, engine) {
+    var label = rawValueLabel(value, engine);
+    var expanded = expandTemplate(label, engine, Number(value.id), value.id);
+    return expanded === null ? String(value.id) : expanded;
+  }
+
+  function rawValueLabel(value, engine) {
     if (Array.isArray(value.label_rules)) {
       for (var i = 0; i < value.label_rules.length; i++) {
         var rule = value.label_rules[i];
@@ -418,6 +460,7 @@
       slider.max = max;
       slider.step = def.type === 'int' ? 1 : stepFor(max - min);
       slider.default = isFinite(number) ? Math.min(max, Math.max(min, number)) : min;
+      slider.format = typeof row.format === 'string' && row.format ? row.format : (def.type === 'int' ? '%d' : '%g');
       return slider;
     }
 
@@ -441,8 +484,10 @@
       if (!isObject(rule) || rule.live_only === true) continue;
       if (!whenTrue(rule.when, engine)) continue;
 
-      if (typeof rule.label === 'string' && rule.label) option.label = rule.label;
-      if (typeof rule.suffix === 'string' && rule.suffix) option.label += rule.suffix;
+      var ruleLabel = typeof rule.label === 'string' && rule.label ? expandTemplate(rule.label, engine) : null;
+      var ruleSuffix = typeof rule.suffix === 'string' && rule.suffix ? expandTemplate(rule.suffix, engine) : null;
+      if (ruleLabel) option.label = ruleLabel;
+      if (ruleSuffix) option.label += ruleSuffix;
       if (typeof rule.help_append === 'string' && rule.help_append) {
         option.help = option.help ? option.help + ' ' + rule.help_append : rule.help_append;
       }
@@ -884,7 +929,8 @@
     toSchema: toSchema,
     setOption: setOption,
     toToml: toToml,
-    setupPlan: setupPlan
+    setupPlan: setupPlan,
+    expandTemplate: function (text, state, number, valueId) { return expandTemplate(text, makeEngine(state), number, valueId); }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

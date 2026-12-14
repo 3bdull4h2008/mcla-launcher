@@ -33,6 +33,12 @@ screen, so the first start of the game does not stall on them. The SAVE PROFILE 
 under `machine.json`'s `paths.user_root` and starts the game with `--user_name=<save>`; it writes the
 `.profile` marker first, because the SDK renames the marked save folder to a new `user_name`.
 
+In LARecomp mode only the launcher's own tabs (home, SETTINGS, MODS) stay next to the LARecomp
+tabs. MODS lists the folders in LARecomp's mod root (`modloader`, `mods` or `models` next to
+`larecomp.exe`) and switches a mod off by renaming its folder to `.disabled_<name>`, as the game's
+own mod browser does. Slider values use the contract's `format` and labels expand its `{...}`
+templates.
+
 ```
 node tools/test_larecomp_expr.mjs <LARecomp>/documentation/contract/condition-tests.json
 node tools/test_larecomp_adapter.mjs

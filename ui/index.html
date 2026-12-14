@@ -3612,7 +3612,7 @@ window.MCLALauncherAPI = {
     mclaLarecompInitProfile();
     const prev = activeConfig;
     const merged = JSON.parse(JSON.stringify(activeSchema));
-    merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat([mclaLarecompProfileTab()], lrSchema.tabs || []);
+    merged.tabs = mclaLarecompTabs(merged.tabs, lrSchema.tabs);
     window.MCLALauncherAPI.loadSchema(merged);
     const kept = {};
     Object.keys(prev || {}).forEach(tabId => {
@@ -3864,6 +3864,15 @@ function mclaEscHtml(value) {
 /* LARecomp save/play: the host writes larecomp.toml from the adapter's text
    output, so it travels as extra.toml rather than the MCLA resolved config. */
 const MCLA_LR_NEW_PROFILE = 'NEW PROFILE';
+/* MCLA tabs that still mean something with larecomp.exe: home, the launcher's own look, mods. */
+const MCLA_LR_KEEP_TABS = new Set(['main', 'launcher', 'mods']);
+
+function mclaLarecompTabs(tabs, lrTabs) {
+  return (tabs || []).filter(t => !String(t.id).startsWith('lr_'))
+    .map(t => !MCLA_LR_KEEP_TABS.has(t.id) ? Object.assign({}, t, { visible: false })
+      : t.id === 'mods' ? Object.assign({}, t, { subHeaderLeft: '< MODS // MODLOADER FOLDER >' }) : t)
+    .concat([mclaLarecompProfileTab()], lrTabs || []);
+}
 
 function mclaLarecompInitProfile() {
   const p = window.__lrProfiles;
@@ -3917,7 +3926,7 @@ function mclaLarecompRefresh() {
   try { lrSchema = window.LarecompAdapter.toSchema(window.__larecompState); } catch (err) { return; }
   const prev = activeConfig;
   const merged = JSON.parse(JSON.stringify(activeSchema));
-  merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat([mclaLarecompProfileTab()], lrSchema.tabs || []);
+  merged.tabs = mclaLarecompTabs(merged.tabs, lrSchema.tabs);
   window.MCLALauncherAPI.loadSchema(merged);
   Object.keys(prev || {}).forEach(tabId => {
     if (String(tabId).startsWith('lr_') || !activeConfig[tabId]) return;
@@ -4302,9 +4311,20 @@ function moveSelection(delta) {
   }
 }
 
+/* printf subset of the LARecomp contract's row.format: %d, %g, %.Nf and %%. */
+function mclaFormatNumber(fmt, num) {
+  return String(fmt).replace(/%(?:\.(\d+))?([dfg%])/g, (m, prec, conv) => {
+    if (conv === '%') return '%';
+    if (conv === 'd') return String(Math.round(num));
+    if (conv === 'f') return num.toFixed(prec === undefined ? 6 : Number(prec));
+    return String(Math.round(num * 1000) / 1000);
+  });
+}
+
 function formatSliderVal(opt, v) {
   const num = Number(v);
   if (Number.isNaN(num)) return String(v);
+  if (typeof opt.format === 'string') return mclaFormatNumber(opt.format, num).toUpperCase();
   const rounded = Math.round(num * 100) / 100;
   if (opt.key === 'ui_glow') return rounded.toFixed(2) + ' s';
   return (opt.max <= 2.5) ? rounded.toFixed(2) + 'x' : String(rounded) + '%';
@@ -4880,8 +4900,8 @@ function renderScreen(animDir) {
         row.innerHTML = `
           <div class="row-left"><span class="row-arrow"></span><div class="row-label-block"><span class="row-label">${String(m.name || '').toUpperCase()}</span></div></div>
           <div class="row-right" style="gap:6px;">
-            <button class="cycle-arrow mod-up" title="Move Up" style="font-size:12px;">▲</button>
-            <button class="cycle-arrow mod-dn" title="Move Down" style="font-size:12px;">▼</button>
+            <button class="cycle-arrow mod-up" title="Move Up" style="font-size:12px;${window.__larecompMode ? 'display:none;' : ''}">▲</button>
+            <button class="cycle-arrow mod-dn" title="Move Down" style="font-size:12px;${window.__larecompMode ? 'display:none;' : ''}">▼</button>
             <span class="cycle-val ${m.enabled ? 'is-on' : ''}">${m.enabled ? 'ON' : 'OFF'}</span>
           </div>
         `;
