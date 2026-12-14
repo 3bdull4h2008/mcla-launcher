@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://mcla.launcher; img-src 'self' data: https://mcla.launcher; style-src 'self' 'unsafe-inline' https://mcla.launcher; font-src 'self' data: https://mcla.launcher; script-src 'self' 'unsafe-inline' https://mcla.launcher; connect-src 'self' https://mcla.launcher" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://mcla.launcher; img-src 'self' data: https://mcla.launcher; style-src 'self' 'unsafe-inline' https://mcla.launcher; font-src 'self' data: https://mcla.launcher; script-src 'self' 'unsafe-inline' https://mcla.launcher; connect-src 'self' https://mcla.launcher https://api.github.com/repos/3bdull4h2008/mcla-launcher/releases" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Midnight Club: Los Angeles — PC Recomp Launcher</title>
 <style>
@@ -10,41 +10,51 @@
   @font-face { font-family: 'Rajdhani'; font-weight: 700; font-display: swap; src: url('fonts/rajdhani-700.woff2') format('woff2'); }
   @font-face { font-family: 'Saira Semi Condensed'; font-weight: 600; font-display: swap; src: url('fonts/saira-600.woff2') format('woff2'); }
   @font-face { font-family: 'Saira Semi Condensed'; font-weight: 700; font-display: swap; src: url('fonts/saira-700.woff2') format('woff2'); }
-  @font-face { font-family: 'MCLA_HUD_Original'; font-weight: 400; font-display: swap; src: url('fonts/ooh-bahn-fixed-width.woff2') format('woff2'); }
+  @font-face { font-family: 'MCLA Menu Local'; font-weight: 400; size-adjust: 113%; src: local('Dev Gothic'), local('DevGothic'); }
+  @font-face { font-family: 'Electrolize'; font-weight: 400; font-display: swap; src: url('fonts/electrolize-regular.woff2') format('woff2'); }
+  @font-face { font-family: 'Aldrich'; font-weight: 400; font-display: swap; src: url('fonts/aldrich-regular.woff2') format('woff2'); }
   @font-face {
     font-family: 'MCLA_AR';
-    font-weight: 600 700;
+    font-weight: 700;
     font-display: swap;
     src: url('fonts/noto-sans-arabic-700.woff2') format('woff2');
     unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
   }
 
-  @font-face {
-    font-family: 'MCLA_HUD_Local';
-    src: local('Ooh Bahn'), local('OohBahn-FixedWidth'), local('Bahnschrift'), local('Bahnschrift Bold'), local('DIN Alternate');
-    font-weight: 600 700;
-  }
-
   :root {
-    --mcla-yellow: #e8de2a;
-    --mcla-cyan: #44f6f6;
-    --mcla-cyan-bar-top: #40f4f4;
-    --mcla-bezel-bg: rgba(36, 40, 44, 0.56);
-    --mcla-bezel-border: rgba(216, 222, 226, 0.74);
-    --mcla-screen-bg: rgba(6, 8, 10, 0.78);
-    --mcla-divider: rgba(58, 66, 72, 0.62);
-    --mcla-text: #eff4f6;
-    --mcla-text-dim: #9aa4aa;
-    --tilt-x: 1.4deg;
-    --tilt-y: -5.2deg;
+    --mcla-yellow: #e4d72c;
+    --mcla-cyan: #3bc6ca;
+    --mcla-bezel-bg: rgba(83, 82, 79, 0.57);
+    --mcla-bezel-border: rgba(200, 199, 192, 0.64);
+    --mcla-screen-bg: rgba(9, 9, 10, 0.91);
+    --mcla-divider: rgba(185, 180, 171, 0.22);
+    --mcla-text: #efedea;
+    --mcla-text-dim: #a3a09b;
+    --tilt-x: -0.25deg;
+    --tilt-y: 16.5deg;
     --ui-font-scale: 1.18;
     --panel-blur: 8px;
-    --anim-mult: 1;
-    --glow-speed: 6s;
+    --glow-speed: 0.45s;
+    --tab-exit-duration: 183ms;
+    --tab-enter-duration: 250ms;
+    --panel-open-duration: 430ms;
+    --panel-close-duration: 240ms;
+    --panel-entry-x: -21%;
+    --selection-text-offset: 20px;
   }
   html.no-anim *, html.no-anim *::before, html.no-anim *::after {
     animation: none !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
+    }
   }
 
   * {
@@ -59,13 +69,14 @@
     width: 650px;
     height: 446px;
     overflow: hidden;
-    font-family: 'MCLA_HUD_Original', 'MCLA_HUD_Local', 'Bahnschrift', 'Saira Semi Condensed', sans-serif;
+    font-family: 'MCLA Menu Local', 'Electrolize', 'Saira Semi Condensed', sans-serif;
+    font-synthesis: none;
   }
   html[dir="rtl"] body {
-    font-family: 'MCLA_AR', 'MCLA_HUD_Original', 'MCLA_HUD_Local', 'Bahnschrift', sans-serif;
+    font-family: 'MCLA_AR', 'MCLA Menu Local', 'Electrolize', sans-serif;
   }
   body {
-    background: radial-gradient(circle at 50% 48%, #1c2226 0%, #101417 58%, #090b0d 100%);
+    background: radial-gradient(circle at 50% 48%, #383738 0%, #242427 56%, #15171a 100%);
     color: var(--mcla-text);
     display: flex;
     align-items: center;
@@ -81,16 +92,8 @@
     background-image: none !important;
   }
 
-  /* Prevent soft outer shadows from blending into WinForms TransparencyKey=Magenta halos */
-  body.transparent-window .bezel-outer {
-    box-shadow: none !important;
-  }
-  body.transparent-window .mcla-logo-dock {
-    filter: none !important;
-  }
-
   .launcher-stage {
-    perspective: 1200px;
+    perspective: 1040px;
     width: 650px;
     height: 446px;
     padding: 6px 14px;
@@ -103,12 +106,28 @@
   @keyframes mclaMenuOpen {
     0% {
       opacity: 0;
-      transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateZ(-42px) scale(0.92);
+      transform: translateX(var(--panel-entry-x)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.97);
+    }
+    15% {
+      opacity: 0.44;
+      transform: translateX(calc(var(--panel-entry-x) * 0.77)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.975);
+    }
+    36% {
+      opacity: 0.88;
+      transform: translateX(calc(var(--panel-entry-x) * 0.56)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.985);
+    }
+    62% {
+      opacity: 1;
+      transform: translateX(calc(var(--panel-entry-x) * 0.19)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.995);
     }
     100% {
       opacity: 1;
-      transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateZ(0px) scale(1);
+      transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
     }
+  }
+  @keyframes mclaMenuClose {
+    from { opacity: 1; transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)); }
+    to { opacity: 0; transform: translateX(var(--panel-entry-x)) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) scale(0.97); }
   }
 
   /* 604px assembly fits cleanly inside 650x446 even with 3D tilt & tab-kick */
@@ -118,56 +137,36 @@
     min-width: 604px;
     max-width: 604px;
     flex-shrink: 0;
-    padding-top: 52px;
     transform-style: preserve-3d;
     transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
-    animation: mclaMenuOpen 175ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mclaMenuOpen var(--panel-open-duration) linear both;
     will-change: transform;
   }
-
-  .launcher-assembly.kick-next {
-    transform: rotateX(var(--tilt-x)) rotateY(calc(var(--tilt-y) + 1.8deg)) scale(0.992);
-  }
-  .launcher-assembly.kick-prev {
-    transform: rotateX(var(--tilt-x)) rotateY(calc(var(--tilt-y) - 1.8deg)) scale(0.992);
+  .launcher-assembly.is-closing {
+    animation: mclaMenuClose var(--panel-close-duration) ease-in both;
+    pointer-events: none;
   }
 
   .mcla-logo-dock {
-    position: absolute;
-    top: 0px;
-    left: 12px;
-    width: 50%;
-    max-width: 300px;
-    z-index: 20;
-    pointer-events: none;
-    transform: translateZ(12px);
-    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
-  }
-
-  .mcla-logo-dock img {
-    display: block;
-    width: 100%;
-    height: auto;
+    display: none;
   }
 
   .bezel-outer {
     position: relative;
-    border-radius: 16px;
+    border-radius: 25px;
     padding: 3px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1.5px solid rgba(220, 226, 230, 0.55);
-    box-shadow: 0 18px 38px rgba(0, 0, 0, 0.72);
+    background: rgba(205, 203, 195, 0.15);
+    border: 2px solid rgba(226, 224, 215, 0.62);
+    box-shadow: inset 0 0 5px rgba(233, 230, 220, 0.44);
   }
 
   .bezel-inner {
     position: relative;
-    border-radius: 13px;
+    border-radius: 20px;
     background: var(--mcla-bezel-bg);
-    border: 1.5px solid var(--mcla-bezel-border);
-    padding: 16px 12px 7px 12px;
-    backdrop-filter: blur(7px);
-    -webkit-backdrop-filter: blur(7px);
+    border: 1px solid var(--mcla-bezel-border);
+    padding: 5px 14px 8px;
+    box-shadow: inset 0 0 4px rgba(223, 220, 207, 0.32), inset 0 0 2px rgba(15, 14, 13, 0.5);
   }
 
   /* Draggable top strip for borderless FormBorderStyle=None windows */
@@ -190,8 +189,11 @@
     align-items: center;
     gap: 6px;
     z-index: 30;
+    opacity: 0;
+    transition: opacity 120ms ease;
     -webkit-app-region: no-drag;
   }
+  .window-controls:hover, .window-controls:focus-within { opacity: 1; }
 
   .win-ctrl-btn {
     width: 22px;
@@ -228,14 +230,15 @@
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    padding: 4px 4px 0 4px;
-    gap: 8px;
+    height: 68px;
+    padding: 0 6px;
+    gap: 6px;
     position: relative;
     z-index: 18;
   }
 
   .hud-header .shoulder-btn {
-    margin-bottom: 7px;
+    margin-bottom: 16px;
     -webkit-app-region: no-drag;
   }
 
@@ -258,7 +261,7 @@
     display: flex;
     align-items: center;
     flex: 1;
-    gap: 5px;
+    gap: 4px;
     overflow: hidden;
     -webkit-app-region: no-drag;
   }
@@ -268,30 +271,32 @@
     align-items: center;
     justify-content: flex-start;
     gap: 0px;
-    height: 36px;
-    margin-bottom: 3px;
-    padding: 0 3px;
+    height: 53px;
+    margin-bottom: 4px;
+    padding: 0 4px;
     border: none;
     background: transparent;
     cursor: pointer;
-    border-radius: 8px 8px 0 0;
-    flex: 0 0 34px;
+    border-radius: 10px 10px 0 0;
+    flex: 0 0 53px;
     overflow: hidden;
     transition:
-      flex-grow 210ms cubic-bezier(0.22, 1, 0.36, 1),
-      flex-basis 210ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 180ms ease,
-      padding 210ms cubic-bezier(0.22, 1, 0.36, 1),
-      gap 210ms ease;
+      flex-grow 116ms ease-out,
+      flex-basis 116ms ease-out,
+      background-color 116ms ease-out,
+      padding 116ms ease-out,
+      gap 116ms ease-out;
   }
+
+  .tab-item[hidden] { display: none; }
 
   .tab-item.active {
     flex: 1 1 auto;
-    height: 39px;
+    height: 63px;
     margin-bottom: 0;
-    gap: 9px;
+    gap: 10px;
     background: var(--mcla-screen-bg);
-    padding: 0 14px 2px 8px;
+    padding: 0 13px 4px 7px;
   }
 
   .tab-icon-wrap {
@@ -302,17 +307,18 @@
   }
 
   .tab-title {
-    font-family: 'MCLA_HUD_Original', 'MCLA_HUD_Local', Bahnschrift, sans-serif;
-    font-size: calc(21px * var(--ui-font-scale));
+    font-family: 'MCLA_AR', 'Aldrich', 'Electrolize', sans-serif;
+    font-size: calc(28px * var(--ui-font-scale));
     color: var(--mcla-yellow);
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-weight: 400;
+    letter-spacing: 0.015em;
+    -webkit-text-stroke: 0.55px currentColor;
     text-transform: uppercase;
     white-space: nowrap;
     max-width: 0;
     opacity: 0;
     overflow: hidden;
-    transition: max-width 210ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease 50ms;
+    transition: max-width 116ms ease-out, opacity 88ms ease-out 18ms;
   }
 
   .tab-item.active .tab-title {
@@ -320,45 +326,44 @@
     opacity: 1;
   }
 
-  /* 268px screen height fits subheader + 6 rows cleanly inside 650x446 */
   .hud-screen {
     position: relative;
-    background: rgba(6, 8, 10, 0.38);
+    background: var(--mcla-screen-bg);
     backdrop-filter: blur(var(--panel-blur));
     -webkit-backdrop-filter: blur(var(--panel-blur));
-    border: 1px solid rgba(216, 222, 226, 0.62);
-    border-radius: 3px 10px 10px 10px;
-    box-shadow: inset 0 0 0 2px rgba(120, 132, 140, 0.34), inset 0 0 18px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.42);
-    padding: 3px 0 5px 0;
-    height: 268px;
+    border: 1px solid rgba(198, 194, 185, 0.16);
+    border-radius: 16px 14px 14px 14px;
+    box-shadow: inset 0 0 10px rgba(8, 8, 9, 0.42);
+    padding: 8px 7px 5px;
+    height: 250px;
     display: flex;
     flex-direction: column;
     overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-width: thin;
+    scrollbar-width: none;
   scrollbar-color: var(--mcla-bezel-border) transparent;
 }
 
   .row-highlight-bar {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 7px;
+    right: 7px;
     top: 0;
     height: 34px;
     background: linear-gradient(
       to bottom,
-      rgba(32, 182, 192, 0.76) 0%,
-      rgba(16, 104, 114, 0.38) 54%,
-      rgba(4, 18, 22, 0.08) 100%
+      rgba(9, 103, 113, 0.76) 0%,
+      rgba(7, 64, 73, 0.58) 50%,
+      rgba(4, 24, 25, 0.14) 100%
     );
-    box-shadow: inset 0 2px 0 0 var(--mcla-cyan-bar-top);
+    box-shadow: inset 0 1px rgba(60, 143, 148, 0.50);
     pointer-events: none;
     z-index: 1;
     opacity: 0;
     transition:
-      transform 105ms cubic-bezier(0.22, 1, 0.36, 1),
-      height 105ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 100ms ease;
+      transform 65ms ease-out,
+      height 65ms ease-out,
+      opacity 60ms ease-out;
   }
 
   .row-highlight-bar.visible {
@@ -386,21 +391,22 @@
   }
 
   @keyframes rowSlideInRight {
-    0%   { opacity: 0; transform: translateX(48px); }
+    0%   { opacity: 0; transform: translateX(126px); }
     100% { opacity: 1; transform: translateX(0); }
   }
   @keyframes rowSlideInLeft {
-    0%   { opacity: 0; transform: translateX(-48px); }
+    0%   { opacity: 0; transform: translateX(-126px); }
     100% { opacity: 1; transform: translateX(0); }
   }
   @keyframes rowExitLeft {
     0%   { opacity: 1; transform: translateX(0); }
-    100% { opacity: 0; transform: translateX(-44px); }
+    100% { opacity: 0; transform: translateX(-68px); }
   }
   @keyframes rowExitRight {
     0%   { opacity: 1; transform: translateX(0); }
-    100% { opacity: 0; transform: translateX(44px); }
+    100% { opacity: 0; transform: translateX(68px); }
   }
+  @keyframes highlightIn { from { opacity: 0; } to { opacity: 1; } }
 
   .menu-row { flex: 0 0 auto;
 
@@ -409,7 +415,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 5px 14px 5px 12px;
+    padding: 4px 14px 4px 12px;
     min-height: 34px;
     border-bottom: 1px solid var(--mcla-divider);
     cursor: pointer;
@@ -427,23 +433,27 @@
     border-bottom: none;
   }
 
-  .menu-row.enter-next {
-    animation: rowSlideInRight calc(160ms / var(--anim-mult)) cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(min(var(--row-idx, 0), 5) * 12ms);
+  .home-menu .menu-row {
+    min-height: 38px;
+    padding-block: 4px;
   }
-  .menu-row.enter-prev {
-    animation: rowSlideInLeft calc(160ms / var(--anim-mult)) cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(min(var(--row-idx, 0), 5) * 12ms);
+
+  .menu-row.enter-next, .sub-header-bar.enter-next {
+    animation: rowSlideInRight var(--tab-enter-duration) ease-out both;
+  }
+  .menu-row.enter-prev, .sub-header-bar.enter-prev {
+    animation: rowSlideInLeft var(--tab-enter-duration) ease-out both;
+  }
+  .row-highlight-bar.visible.enter-next, .row-highlight-bar.visible.enter-prev {
+    animation: highlightIn var(--tab-enter-duration) ease-out both;
   }
   .hud-screen.exiting-next .menu-row,
   .hud-screen.exiting-next .sub-header-bar {
-    animation: rowExitLeft calc(95ms / var(--anim-mult)) ease-in forwards;
-    animation-delay: 0ms;
+    animation: rowExitLeft var(--tab-exit-duration) ease-in forwards;
   }
   .hud-screen.exiting-prev .menu-row,
   .hud-screen.exiting-prev .sub-header-bar {
-    animation: rowExitRight calc(95ms / var(--anim-mult)) ease-in forwards;
-    animation-delay: 0ms;
+    animation: rowExitRight var(--tab-exit-duration) ease-in forwards;
   }
 
   .row-left {
@@ -454,21 +464,19 @@
 
   .row-arrow {
     position: absolute;
-    left: 0;
-    width: 0;
-    height: 0;
-    border-top: 5px solid transparent;
-    border-bottom: 5px solid transparent;
-    border-left: 7.5px solid var(--mcla-cyan);
+    inset-inline-start: 0;
+    width: 17px;
+    height: 14px;
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    background: linear-gradient(90deg, #59d3d7bb 0%, #1c6973a0 100%);
+    filter: blur(0.35px);
     opacity: 0;
-    transform: translateX(-6px);
-    transition: opacity 90ms ease, transform 95ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: opacity 115ms ease;
     pointer-events: none;
   }
 
   .menu-row.is-selected .row-arrow {
     opacity: 1;
-    transform: translateX(0);
   }
 
   .row-label-block {
@@ -479,18 +487,20 @@
   }
 
   .menu-row.is-selected .row-label-block {
-    transform: translateX(16px);
+    transform: translateX(var(--selection-text-offset));
   }
 
   .row-label {
-    font-size: calc(19px * var(--ui-font-scale));
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-size: calc(22px * var(--ui-font-scale));
+    font-weight: 400;
+    letter-spacing: 0.008em;
     color: var(--mcla-text);
+    -webkit-text-stroke: 0.27px currentColor;
     line-height: 1.08;
     text-transform: uppercase;
     transition: color 90ms ease;
   }
+  .home-menu .row-label { font-size: calc(23px * var(--ui-font-scale)); }
 
   .menu-row.is-selected .row-label {
     color: var(--mcla-cyan);
@@ -534,6 +544,7 @@
     text-align: center;
     font-size: calc(16.5px * var(--ui-font-scale));
     font-weight: 700;
+    line-height: 1.15;
     letter-spacing: 0.04em;
     color: #dce4e8;
     text-transform: uppercase;
@@ -621,13 +632,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 6px 2px 6px;
-    min-height: 28px;
+    margin-top: 8px;
+    padding: 3px 10px;
+    min-height: 34px;
+    border: 1px solid rgba(207, 200, 186, 0.17);
+    border-radius: 18px;
+    background: rgba(6, 6, 7, 0.91);
     transition: opacity 90ms ease;
-  }
-
-  .hud-footer.dimmed {
-    opacity: 0.35;
   }
 
   .footer-left,
@@ -646,10 +657,10 @@
     padding: 0;
     cursor: pointer;
     font-family: inherit;
-    color: #eef3f5;
-    font-size: calc(16px * var(--ui-font-scale));
-    font-weight: 700;
-    letter-spacing: 0.05em;
+    color: #c4c1bd;
+    font-size: calc(18px * var(--ui-font-scale));
+    font-weight: 600;
+    letter-spacing: 0.02em;
     text-transform: uppercase;
   }
 
@@ -686,36 +697,67 @@
 .hud-screen::-webkit-scrollbar-track { background: transparent; }
 .hud-screen::-webkit-scrollbar-thumb { background: var(--mcla-bezel-border); border-radius: 3px; }
 .menu-row.key-listening .key-bind { color: var(--mcla-yellow) !important; animation: keyListenPulse 0.8s ease-in-out infinite alternate; }
+.key-bind {
+  font-family: inherit;
+  font-size: calc(16.5px * var(--ui-font-scale));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #dce4e8;
+  background: rgba(8, 12, 15, 0.72);
+  border: 1px solid rgba(120, 150, 160, 0.55);
+  border-radius: 4px;
+  padding: 4px 8px;
+  min-width: 96px;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: pointer;
+}
 @keyframes keyListenPulse { from { opacity: 1; } to { opacity: 0.45; } }
+.menu-row.key-conflict .key-bind { border-color: #e0553a; color: #ffb3a1; }
+.key-conflict-warning {
+  margin: 6px 10px 8px;
+  padding: 6px 9px;
+  border: 1px solid rgba(224, 85, 58, 0.85);
+  border-radius: 3px;
+  background: rgba(58, 12, 8, 0.78);
+  color: #ffb3a1;
+  font-size: calc(12.5px * var(--ui-font-scale));
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.key-conflict-warning .key-conflict-title { display: block; color: #ff8a6f; }
+.key-conflict-warning .key-conflict-hint { display: block; color: #e7c3b8; font-weight: 600; text-transform: none; }
+.key-conflict-warning .key-conflict-line { display: block; color: #ffd9cf; font-weight: 600; text-transform: none; }
 @keyframes mclaGlowSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .disc-glow { opacity: 0; }
 .tab-item.active .disc-glow {
-  opacity: 0.92;
+  opacity: 1;
   animation: mclaGlowSpin var(--glow-speed) linear infinite;
   transform-origin: 50% 50%;
   transform-box: fill-box;
-  filter: drop-shadow(0 0 3px #d6e93a);
 }
 html[dir="rtl"] .tab-item.active .disc-glow { animation-direction: reverse; }
 .tab-item.is-locked { opacity: 0.5; cursor: default; }
 .menu-row.is-locked, .menu-row.is-locked.is-selected { opacity: 0.5; cursor: default; }
 .menu-row.is-locked .text-value, .menu-row.is-locked .cycle-arrow { pointer-events: none; }
 
-html[dir="rtl"] { --tilt-y: 5.2deg; }
-html[dir="rtl"] .launcher-assembly.kick-next { transform: rotateX(var(--tilt-x)) rotateY(calc(var(--tilt-y) - 1.8deg)) scale(0.992); }
-html[dir="rtl"] .launcher-assembly.kick-prev { transform: rotateX(var(--tilt-x)) rotateY(calc(var(--tilt-y) + 1.8deg)) scale(0.992); }
-html[dir="rtl"] .menu-row { text-align: right; padding: 5px 12px 5px 14px; }
-html[dir="rtl"] .row-arrow { left: auto; right: 0; border-left: 0; border-right: 7.5px solid var(--mcla-cyan); transform: translateX(6px); }
-html[dir="rtl"] .menu-row.is-selected .row-arrow { transform: translateX(0); }
-html[dir="rtl"] .menu-row.is-selected .row-label-block { transform: translateX(-16px); }
-html[dir="rtl"] .menu-row.enter-next { animation-name: rowSlideInLeft; }
-html[dir="rtl"] .menu-row.enter-prev { animation-name: rowSlideInRight; }
+html[dir="rtl"] { --tilt-y: -16.5deg; --panel-entry-x: 21%; --selection-text-offset: -20px; }
+html[dir="rtl"] .menu-row { text-align: right; padding: 4px 12px 4px 14px; }
+html[dir="rtl"] .row-arrow { transform: scaleX(-1); }
+html[dir="rtl"] .tab-title { font-size: calc(29px * var(--ui-font-scale)); font-weight: 700; letter-spacing: normal; -webkit-text-stroke: 0; }
+html[dir="rtl"] .row-label { font-size: calc(21px * var(--ui-font-scale)); font-weight: 700; letter-spacing: normal; -webkit-text-stroke: 0; }
+html[dir="rtl"] .menu-row.enter-next, html[dir="rtl"] .sub-header-bar.enter-next { animation-name: rowSlideInLeft; }
+html[dir="rtl"] .menu-row.enter-prev, html[dir="rtl"] .sub-header-bar.enter-prev { animation-name: rowSlideInRight; }
 html[dir="rtl"] .hud-screen.exiting-next .menu-row,
 html[dir="rtl"] .hud-screen.exiting-next .sub-header-bar { animation-name: rowExitRight; }
 html[dir="rtl"] .hud-screen.exiting-prev .menu-row,
 html[dir="rtl"] .hud-screen.exiting-prev .sub-header-bar { animation-name: rowExitLeft; }
 html[dir="rtl"] .thin-slider-fill { margin-left: auto; }
-html[dir="rtl"] .tab-item.active .dash-ring { animation-direction: reverse; }
+html[dir="rtl"] .window-controls { right: auto; left: 10px; }
+html[dir="rtl"] .window-drag-strip { left: 68px; right: 0; }
+html[dir="rtl"] .mcla-logo-dock { left: auto; right: 12px; }
+html[dir="rtl"] .thin-slider-pct { text-align: left; }
 html[dir="rtl"] .hud-toast { left: auto; right: 50%; transform: translateX(50%) translateY(10px); }
 html[dir="rtl"] .hud-toast.visible { transform: translateX(50%) translateY(0); }
 </style>
@@ -756,6 +798,8 @@ html[dir="rtl"] .hud-toast.visible { transform: translateX(50%) translateY(0); }
 <div class="hud-toast" id="hudToast"></div>
 
 <script src="./launcher-bridge.js"></script>
+<script src="./larecomp-expr.js"></script>
+<script src="./larecomp-adapter.js"></script>
 <script>
 window.MCLA_DEFAULT_SCHEMA = {
   "$schema": "mcla-launcher-schema-v1",
@@ -771,7 +815,7 @@ window.MCLA_DEFAULT_SCHEMA = {
   "tabs": [
     {
       "id": "main",
-      "title": "PLAY",
+      "title": "LAUNCHER",
       "icon": "play",
       "visible": true,
       "isHome": true,
@@ -783,6 +827,48 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "PLAY",
           "sub": "LAUNCH MCLA.EXE (MCLA-RECOMP)",
           "action": "launchGame"
+        },
+        {
+          "id": "nav_display",
+          "type": "nav",
+          "visible": true,
+          "label": "DISPLAY & VIDEO",
+          "targetTab": "display"
+        },
+        {
+          "id": "nav_graphics",
+          "type": "nav",
+          "visible": true,
+          "label": "GRAPHICS & SHADOWS",
+          "targetTab": "graphics"
+        },
+        {
+          "id": "nav_controls",
+          "type": "nav",
+          "visible": true,
+          "label": "CONTROLS & KEYMAP",
+          "targetTab": "controls"
+        },
+        {
+          "id": "nav_advanced",
+          "type": "nav",
+          "visible": true,
+          "label": "ADVANCED",
+          "targetTab": "advanced"
+        },
+        {
+          "id": "nav_more",
+          "type": "nav",
+          "visible": true,
+          "label": "MORE & TOOLS",
+          "targetTab": "files"
+        },
+        {
+          "id": "nav_mods",
+          "type": "nav",
+          "visible": true,
+          "label": "MODS MANAGER",
+          "targetTab": "mods"
         },
         {
           "id": "quit",
@@ -799,7 +885,14 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "LANGUAGE",
           "type": "cycle",
           "visible": true,
-          "values": ["ENGLISH", "العربية", "FRANÇAIS", "ESPAÑOL", "DEUTSCH", "ITALIANO"],
+          "values": [
+            "ENGLISH",
+            "العربية",
+            "FRANÇAIS",
+            "ESPAÑOL",
+            "DEUTSCH",
+            "ITALIANO"
+          ],
           "default": "ENGLISH"
         },
         {
@@ -846,8 +939,14 @@ window.MCLA_DEFAULT_SCHEMA = {
           "values": [
             "1280x720 (720P)",
             "1920x1080 (1080P)",
+            "1920x1200 (16:10)",
             "2560x1440 (1440P)",
+            "2560x1600 (16:10)",
+            "2560x1080 (21:9)",
+            "3440x1440 (21:9)",
             "3840x2160 (4K)",
+            "3840x1080 (32:9)",
+            "5120x1440 (32:9)",
             "CUSTOM"
           ],
           "default": "1280x720 (720P)",
@@ -855,8 +954,14 @@ window.MCLA_DEFAULT_SCHEMA = {
           "valueMap": {
             "1280x720 (720P)": "1280x720",
             "1920x1080 (1080P)": "1920x1080",
+            "1920x1200 (16:10)": "1920x1200",
             "2560x1440 (1440P)": "2560x1440",
-            "3840x2160 (4K)": "3840x2160"
+            "2560x1600 (16:10)": "2560x1600",
+            "2560x1080 (21:9)": "2560x1080",
+            "3440x1440 (21:9)": "3440x1440",
+            "3840x2160 (4K)": "3840x2160",
+            "3840x1080 (32:9)": "3840x1080",
+            "5120x1440 (32:9)": "5120x1440"
           }
         },
         {
@@ -899,11 +1004,11 @@ window.MCLA_DEFAULT_SCHEMA = {
           "default": "60",
           "tomlSection": "game",
           "valueMap": {
-            "30": "30",
-            "60": "60",
-            "120": "120",
-            "UNCAPPED": "uncapped",
-            "STOCK": "0"
+            "30": 30,
+            "60": 60,
+            "120": 120,
+            "UNCAPPED": 0,
+            "STOCK": -1
           }
         },
         {
@@ -1082,28 +1187,22 @@ window.MCLA_DEFAULT_SCHEMA = {
             "200%": 2.0
           },
           "tomlSection": "_env"
-        }
-      ,
-        {
-          "key": "mcla_hdr",
-          "label": "HDR10",
-          "type": "cycle",
-          "visible": true,
-          "values": ["OFF", "ON"],
-          "default": "OFF",
-          "tomlSection": "_env",
-          "valueMap": { "OFF": 0, "ON": 1 }
         },
         {
-          "key": "mcla_hud_scale",
-          "label": "HUD SCALE",
-          "type": "slider",
-          "visible": true,
-          "default": 1.0,
+          "key": "fullscreen",
+          "label": "FULLSCREEN",
+          "type": "cycle",
+          "visible": false,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "ON",
           "tomlSection": "display",
-          "min": 0.5,
-          "max": 1.5,
-          "step": 0.05
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          }
         }
       ]
     },
@@ -1120,10 +1219,142 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "GRAPHICS PRESET",
           "type": "cycle",
           "visible": true,
-          "values": ["LOW", "MEDIUM", "HIGH"],
-          "default": "HIGH",
+          "values": [
+            "LOW",
+            "MEDIUM",
+            "HIGH",
+            "CUSTOM"
+          ],
+          "default": "CUSTOM",
+          "valueMap": {
+            "LOW": "LOW",
+            "MEDIUM": "MEDIUM",
+            "HIGH": "HIGH"
+          }
+        },
+        {
+          "key": "mcla_lod_scale",
+          "label": "LOD SCALE",
+          "type": "slider",
+          "visible": true,
+          "default": 1.0,
           "tomlSection": "graphics",
-          "valueMap": { "LOW": "LOW", "MEDIUM": "MEDIUM", "HIGH": "HIGH" }
+          "min": 0.25,
+          "max": 2.0,
+          "step": 0.05
+        },
+        {
+          "key": "mcla_texture_cache_soft_mb",
+          "label": "TEXTURE CACHE SOFT (MB)",
+          "type": "slider",
+          "visible": true,
+          "default": 3072,
+          "tomlSection": "graphics",
+          "min": 256,
+          "max": 8192,
+          "step": 64
+        },
+        {
+          "key": "mcla_texture_cache_hard_mb",
+          "label": "TEXTURE CACHE HARD (MB)",
+          "type": "slider",
+          "visible": true,
+          "default": 3584,
+          "tomlSection": "graphics",
+          "min": 256,
+          "max": 8192,
+          "step": 64
+        },
+        {
+          "key": "mcla_flow_lod",
+          "label": "FLOW LOD",
+          "type": "slider",
+          "visible": false,
+          "default": 1.0,
+          "tomlSection": "graphics",
+          "min": 0.25,
+          "max": 2.0,
+          "step": 0.05
+        },
+        {
+          "key": "MCLA_DEV_NORACESHADOWS",
+          "label": "DISABLE RACE SHADOWS",
+          "type": "cycle",
+          "visible": false,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "ON",
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          },
+          "tomlSection": "_env"
+        },
+        {
+          "key": "MCLA_DEV_FASTVEHSHADOWS",
+          "label": "FAST CAR SHADOWS",
+          "type": "cycle",
+          "visible": false,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "OFF",
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          },
+          "tomlSection": "_env"
+        },
+        {
+          "key": "mcla_shadows",
+          "label": "SHADOWS",
+          "type": "cycle",
+          "visible": true,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "ON",
+          "tomlSection": "renderer",
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          }
+        },
+        {
+          "key": "mcla_ambient_occlusion",
+          "label": "AMBIENT OCCLUSION",
+          "type": "cycle",
+          "visible": true,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "ON",
+          "tomlSection": "renderer",
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          }
+        },
+        {
+          "key": "mcla_foliage_impostors",
+          "label": "FOLIAGE IMPOSTORS",
+          "type": "cycle",
+          "visible": true,
+          "values": [
+            "ON",
+            "OFF"
+          ],
+          "default": "ON",
+          "tomlSection": "renderer",
+          "valueMap": {
+            "ON": true,
+            "OFF": false
+          }
         }
       ]
     },
@@ -1132,8 +1363,8 @@ window.MCLA_DEFAULT_SCHEMA = {
       "title": "CONTROLS",
       "icon": "controls",
       "visible": true,
-      "subHeaderLeft": "< KEYMAP // EACH KEY = ONE GAMEPAD BUTTON >",
-      "subHeaderRight": "GUEST DECIDES BY SCREEN",
+      "subHeaderLeft": "< KEYMAP // DRIVING AND CAMERA >",
+      "subHeaderRight": "ONE KEY = ONE ACTION",
       "options": [
         {
           "key": "mcla_button_prompts",
@@ -1150,8 +1381,7 @@ window.MCLA_DEFAULT_SCHEMA = {
           "valueMap": {
             "auto": "auto",
             "xbox": "xbox",
-            "ps": "ps",
-            "pc": "pc"
+            "ps": "ps"
           }
         },
         {
@@ -1225,8 +1455,21 @@ window.MCLA_DEFAULT_SCHEMA = {
           "step": 1
         },
         {
+          "key": "mcla_kb_control_style",
+          "label": "CONTROL STYLE",
+          "type": "cycle",
+          "values": [
+            "stick",
+            "trigger"
+          ],
+          "default": "stick",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
           "key": "mcla_key_throttle",
-          "label": "RT - RIGHT TRIGGER",
+          "label": "ACCELERATE",
           "type": "cycle",
           "values": [
             "W",
@@ -1247,6 +1490,7 @@ window.MCLA_DEFAULT_SCHEMA = {
             "V",
             "B",
             "F",
+            "H",
             "1",
             "2",
             "I",
@@ -1256,15 +1500,20 @@ window.MCLA_DEFAULT_SCHEMA = {
             "U",
             "O",
             "LShift",
-            "LCtrl"
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
           ],
           "default": "W",
           "tomlSection": "input",
-          "visible": true
+          "visible": true,
+          "section": "DRIVING"
         },
         {
           "key": "mcla_key_brake",
-          "label": "LT - LEFT TRIGGER",
+          "label": "BRAKE / REVERSE",
           "type": "cycle",
           "values": [
             "S",
@@ -1285,6 +1534,7 @@ window.MCLA_DEFAULT_SCHEMA = {
             "V",
             "B",
             "F",
+            "H",
             "1",
             "2",
             "I",
@@ -1294,15 +1544,20 @@ window.MCLA_DEFAULT_SCHEMA = {
             "U",
             "O",
             "LShift",
-            "LCtrl"
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
           ],
           "default": "S",
           "tomlSection": "input",
-          "visible": true
+          "visible": true,
+          "section": "DRIVING"
         },
         {
           "key": "mcla_key_steer_left",
-          "label": "LEFT STICK LEFT",
+          "label": "STEER LEFT",
           "type": "cycle",
           "values": [
             "A",
@@ -1323,6 +1578,7 @@ window.MCLA_DEFAULT_SCHEMA = {
             "V",
             "B",
             "F",
+            "H",
             "1",
             "2",
             "I",
@@ -1332,21 +1588,335 @@ window.MCLA_DEFAULT_SCHEMA = {
             "U",
             "O",
             "LShift",
-            "LCtrl"
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
           ],
           "default": "A",
           "tomlSection": "input",
-          "visible": true
+          "visible": true,
+          "section": "DRIVING"
         },
         {
           "key": "mcla_key_steer_right",
-          "label": "LEFT STICK RIGHT",
+          "label": "STEER RIGHT",
           "type": "cycle",
           "values": [
             "D",
             "W",
             "A",
             "S",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "D",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_handbrake",
+          "label": "HANDBRAKE",
+          "type": "cycle",
+          "values": [
+            "Space",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "Space",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_nitro",
+          "label": "NITRO",
+          "type": "cycle",
+          "values": [
+            "LShift",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "LShift",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_look_back",
+          "label": "LOOK BACK",
+          "type": "cycle",
+          "values": [
+            "K",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "K",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_cam_view",
+          "label": "CAMERA VIEW",
+          "type": "cycle",
+          "values": [
+            "I",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "I",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_cam_left",
+          "label": "CAMERA LEFT",
+          "type": "cycle",
+          "values": [
+            "J",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "J",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_cam_right",
+          "label": "CAMERA RIGHT",
+          "type": "cycle",
+          "values": [
+            "L",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "L",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "DRIVING"
+        },
+        {
+          "key": "mcla_key_horn",
+          "label": "HORN",
+          "type": "cycle",
+          "values": [
+            "H",
+            "W",
+            "A",
+            "S",
+            "D",
             "Up",
             "Down",
             "Left",
@@ -1370,11 +1940,16 @@ window.MCLA_DEFAULT_SCHEMA = {
             "U",
             "O",
             "LShift",
-            "LCtrl"
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
           ],
-          "default": "D",
+          "default": "H",
           "tomlSection": "input",
-          "visible": true
+          "visible": true,
+          "section": "DRIVING"
         },
         {
           "key": "mcla_key_x",
@@ -1714,7 +2289,7 @@ window.MCLA_DEFAULT_SCHEMA = {
             "LShift",
             "LCtrl"
           ],
-          "default": "Escape",
+          "default": "Escape,Backspace",
           "tomlSection": "input",
           "visible": true
         },
@@ -1752,7 +2327,7 @@ window.MCLA_DEFAULT_SCHEMA = {
             "LShift",
             "LCtrl"
           ],
-          "default": "Tab",
+          "default": "Tab,P",
           "tomlSection": "input",
           "visible": true
         },
@@ -1871,158 +2446,6 @@ window.MCLA_DEFAULT_SCHEMA = {
           "visible": true
         },
         {
-          "key": "mcla_key_ry_up",
-          "label": "RIGHT STICK UP",
-          "type": "cycle",
-          "values": [
-            "I",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "J",
-            "K",
-            "L",
-            "U",
-            "O",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "I",
-          "tomlSection": "input",
-          "visible": true
-        },
-        {
-          "key": "mcla_key_ry_down",
-          "label": "RIGHT STICK DOWN",
-          "type": "cycle",
-          "values": [
-            "K",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "I",
-            "J",
-            "L",
-            "U",
-            "O",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "K",
-          "tomlSection": "input",
-          "visible": true
-        },
-        {
-          "key": "mcla_key_rx_left",
-          "label": "RIGHT STICK LEFT",
-          "type": "cycle",
-          "values": [
-            "J",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "I",
-            "K",
-            "L",
-            "U",
-            "O",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "J",
-          "tomlSection": "input",
-          "visible": true
-        },
-        {
-          "key": "mcla_key_rx_right",
-          "label": "RIGHT STICK RIGHT",
-          "type": "cycle",
-          "values": [
-            "L",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "I",
-            "J",
-            "K",
-            "U",
-            "O",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "L",
-          "tomlSection": "input",
-          "visible": true
-        },
-        {
           "key": "mcla_key_left_shoulder",
           "label": "LB - LEFT SHOULDER",
           "type": "cycle",
@@ -2061,82 +2484,6 @@ window.MCLA_DEFAULT_SCHEMA = {
           "visible": true
         },
         {
-          "key": "mcla_key_lt",
-          "label": "LT - LEFT TRIGGER (AXIS)",
-          "type": "cycle",
-          "visible": false,
-          "values": [
-            "U",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "I",
-            "J",
-            "K",
-            "L",
-            "O",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "S",
-          "tomlSection": "input"
-        },
-        {
-          "key": "mcla_key_rt",
-          "label": "RT - RIGHT TRIGGER (AXIS)",
-          "type": "cycle",
-          "visible": false,
-          "values": [
-            "O",
-            "W",
-            "A",
-            "S",
-            "D",
-            "Up",
-            "Down",
-            "Left",
-            "Right",
-            "Return",
-            "Escape",
-            "Space",
-            "Tab",
-            "Q",
-            "E",
-            "C",
-            "V",
-            "B",
-            "F",
-            "1",
-            "2",
-            "I",
-            "J",
-            "K",
-            "L",
-            "U",
-            "LShift",
-            "LCtrl"
-          ],
-          "default": "W",
-          "tomlSection": "input"
-        },
-        {
           "key": "mcla_intro",
           "label": "INTRO VIDEOS",
           "type": "cycle",
@@ -2151,16 +2498,282 @@ window.MCLA_DEFAULT_SCHEMA = {
             "NORMAL": "normal",
             "SKIP": "skip"
           }
-        }
-      ,
+        },
+        {
+          "key": "mcla_key_lt",
+          "label": "LT - LEFT TRIGGER (AXIS)",
+          "type": "cycle",
+          "values": [
+            "U",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "U",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
+        {
+          "key": "mcla_key_rt",
+          "label": "RT - RIGHT TRIGGER (AXIS)",
+          "type": "cycle",
+          "values": [
+            "O",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "O",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
+        {
+          "key": "mcla_key_ry_up",
+          "label": "RIGHT STICK UP",
+          "type": "cycle",
+          "values": [
+            "Numpad8",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad6"
+          ],
+          "default": "Numpad8",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
+        {
+          "key": "mcla_key_ry_down",
+          "label": "RIGHT STICK DOWN",
+          "type": "cycle",
+          "values": [
+            "Numpad2",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad4",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "Numpad2",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
+        {
+          "key": "mcla_key_rx_left",
+          "label": "RIGHT STICK LEFT",
+          "type": "cycle",
+          "values": [
+            "Numpad4",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad6",
+            "Numpad8"
+          ],
+          "default": "Numpad4",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
+        {
+          "key": "mcla_key_rx_right",
+          "label": "RIGHT STICK RIGHT",
+          "type": "cycle",
+          "values": [
+            "Numpad6",
+            "W",
+            "A",
+            "S",
+            "D",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Return",
+            "Escape",
+            "Space",
+            "Tab",
+            "Q",
+            "E",
+            "C",
+            "V",
+            "B",
+            "F",
+            "H",
+            "1",
+            "2",
+            "I",
+            "J",
+            "K",
+            "L",
+            "U",
+            "O",
+            "LShift",
+            "LCtrl",
+            "Numpad2",
+            "Numpad4",
+            "Numpad8"
+          ],
+          "default": "Numpad6",
+          "tomlSection": "input",
+          "visible": true,
+          "section": "RAW CONTROLLER"
+        },
         {
           "key": "control_preset",
           "label": "CONTROL PRESET",
           "type": "cycle",
           "visible": true,
-          "values": ["WASD", "XBOX", "CUSTOM"],
-          "default": "WASD",
-          "tomlSection": "input"
+          "values": [
+            "WASD",
+            "XBOX",
+            "CUSTOM"
+          ],
+          "default": "CUSTOM"
         },
         {
           "key": "reset_keymap",
@@ -2537,7 +3150,7 @@ window.MCLA_DEFAULT_SCHEMA = {
           "step": 1
         },
         {
-          "key": "MCLA_NO_RENDER_2STAGE",
+          "key": "mcla_render_2stage",
           "label": "TWO-STAGE RENDERING",
           "type": "cycle",
           "visible": true,
@@ -2547,10 +3160,10 @@ window.MCLA_DEFAULT_SCHEMA = {
           ],
           "default": "ON",
           "valueMap": {
-            "ON": 0,
-            "OFF": 1
+            "ON": true,
+            "OFF": false
           },
-          "tomlSection": "_env"
+          "tomlSection": "mcla"
         },
         {
           "key": "MCLA_NO_MT_BURSTS",
@@ -2676,6 +3289,14 @@ window.MCLA_DEFAULT_SCHEMA = {
           "default": "RUN.LOG"
         },
         {
+          "key": "precache_pipelines",
+          "label": "PRECACHE PIPELINES",
+          "type": "action",
+          "visible": true,
+          "action": "precachePipelines",
+          "default": "HEADLESS REPLAY"
+        },
+        {
           "key": "prepare_shaders",
           "label": "PREPARE SHADERS",
           "type": "action",
@@ -2698,8 +3319,7 @@ window.MCLA_DEFAULT_SCHEMA = {
           "visible": false,
           "action": "editCliFlags",
           "default": "--MCLA_FPS=60"
-        }
-      ,
+        },
         {
           "key": "backup_config",
           "label": "BACKUP SETTINGS",
@@ -2717,12 +3337,36 @@ window.MCLA_DEFAULT_SCHEMA = {
           "default": "PRESS TWICE"
         },
         {
+          "key": "import_career_save",
+          "label": "IMPORT CAREER SAVE",
+          "type": "action",
+          "visible": true,
+          "action": "importCareerSave",
+          "default": "XENIA / MC4.SAV"
+        },
+        {
+          "key": "open_career_saves",
+          "label": "OPEN CAREER SAVES",
+          "type": "action",
+          "visible": true,
+          "action": "openCareerSaves",
+          "default": "FOLDER"
+        },
+        {
           "key": "check_update",
           "label": "CHECK UPDATE",
           "type": "action",
           "visible": true,
           "action": "checkUpdate",
           "default": "GITHUB"
+        },
+        {
+          "key": "open_releases",
+          "label": "GITHUB RELEASES",
+          "type": "action",
+          "visible": true,
+          "action": "openReleases",
+          "default": "OPEN"
         }
       ]
     },
@@ -2739,7 +3383,14 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "LANGUAGE",
           "type": "cycle",
           "visible": true,
-          "values": ["ENGLISH", "العربية", "FRANÇAIS", "ESPAÑOL", "DEUTSCH", "ITALIANO"],
+          "values": [
+            "ENGLISH",
+            "العربية",
+            "FRANÇAIS",
+            "ESPAÑOL",
+            "DEUTSCH",
+            "ITALIANO"
+          ],
           "default": "ENGLISH"
         },
         {
@@ -2767,7 +3418,10 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "ANIMATIONS",
           "type": "cycle",
           "visible": true,
-          "values": ["ON", "OFF"],
+          "values": [
+            "ON",
+            "OFF"
+          ],
           "default": "ON"
         },
         {
@@ -2775,17 +3429,20 @@ window.MCLA_DEFAULT_SCHEMA = {
           "label": "GLOW SPEED",
           "type": "slider",
           "visible": true,
-          "min": 2,
-          "max": 12,
-          "step": 0.5,
-          "default": 6
+          "min": 0.25,
+          "max": 1.2,
+          "step": 0.05,
+          "default": 0.45
         },
         {
           "key": "ui_window_drag",
           "label": "WINDOW DRAG",
           "type": "cycle",
           "visible": true,
-          "values": ["ON", "OFF"],
+          "values": [
+            "ON",
+            "OFF"
+          ],
           "default": "ON"
         }
       ]
@@ -2799,6 +3456,36 @@ window.MCLA_DEFAULT_SCHEMA = {
       "subHeaderLeft": "< MODS // MODLIST.TXT >",
       "subHeaderRight": "P4-01",
       "options": []
+    },
+    {
+      "id": "install",
+      "title": "SETUP",
+      "icon": "play",
+      "visible": false,
+      "isInstall": true,
+      "subHeaderLeft": "< WELCOME // MCLA SETUP >",
+      "subHeaderRight": "FIRST TIME",
+      "options": [
+        {
+          "key": "install_lang",
+          "label": "LANGUAGE",
+          "type": "cycle",
+          "visible": true,
+          "values": [
+            "ENGLISH",
+            "العربية"
+          ],
+          "default": "ENGLISH"
+        },
+        {
+          "key": "install_source",
+          "label": "SOURCE FOLDER",
+          "type": "text",
+          "visible": true,
+          "maxLength": 260,
+          "default": ""
+        }
+      ]
     }
   ]
 };
@@ -2822,12 +3509,14 @@ function normalizeWindowResolution(value) {
   return undefined;
 }
 
-function buildResolvedValues(schema, cfg) {
+function buildResolvedValues(schema, cfg, tabId, optionKey) {
   const out = {};
   const cliArgs = [];
   (schema.tabs || []).forEach(tab => {
+    if (tabId && tab.id !== tabId) return;
     (tab.options || []).forEach(opt => {
       if (opt.visible === false || !opt.key) return;
+      if (optionKey && opt.key !== optionKey) return;
       const rawVal = cfg[tab.id] ? cfg[tab.id][opt.key] : opt.default;
       let mapped = (opt.valueMap && Object.prototype.hasOwnProperty.call(opt.valueMap, rawVal))
         ? opt.valueMap[rawVal]
@@ -2845,16 +3534,6 @@ function buildResolvedValues(schema, cfg) {
         out['_env']['MCLA_WINDOW_W'] = parts[0];
         out['_env']['MCLA_WINDOW_H'] = parts[1];
       }
-      if (opt.key === 'mcla_key_throttle') {
-        if (!out['input']) out['input'] = {};
-        out['input']['mcla_key_throttle'] = mapped;
-        out['input']['mcla_key_rt'] = mapped;
-      }
-      if (opt.key === 'mcla_key_brake') {
-        if (!out['input']) out['input'] = {};
-        out['input']['mcla_key_brake'] = mapped;
-        out['input']['mcla_key_lt'] = mapped;
-      }
       if (opt.cliFlag) {
         cliArgs.push(`${opt.cliFlag}=${mapped}`);
       }
@@ -2865,6 +3544,9 @@ function buildResolvedValues(schema, cfg) {
 
 function resolveIncomingOptionValue(opt, incomingVal) {
   if (incomingVal === undefined || incomingVal === null) return undefined;
+  if (opt.key === 'mcla_fps' && String(incomingVal).toLowerCase() === 'uncapped') return 'UNCAPPED';
+  if (opt.key === 'mcla_button_prompts' && incomingVal === 'playstation') return 'ps';
+  if (opt.key === 'mcla_button_prompts' && incomingVal === 'pc') return 'auto';
   if (opt.type === 'cycle' && Array.isArray(opt.values)) {
     if (opt.values.includes(incomingVal)) return incomingVal;
     if (opt.valueMap) {
@@ -2893,6 +3575,8 @@ let selectedRowIdx = 0;
 let detectedDevice = 'pc';
 let isTransitioning = false;
 let actionListeners = [];
+let launcherReleaseVersion = '';
+let releaseCheckPending = false;
 
 window.MCLALauncherAPI = {
   getSchema: () => activeSchema,
@@ -2901,6 +3585,33 @@ window.MCLALauncherAPI = {
     activeConfig = buildDefaultConfig(activeSchema);
     initHeaderTabs();
     renderScreen('none');
+  },
+  /* LARecomp mode: host sends the settings-ui/machine JSON and larecomp.toml text
+     from larecomp.exe probes. The adapter turns them into lr_* tabs merged into
+     the existing schema so the home/launcher tabs stay untouched. */
+  loadLarecomp: (payload) => {
+    if (!window.LarecompAdapter) return;
+    let state, lrSchema;
+    try {
+      state = window.LarecompAdapter.build(payload || {});
+      lrSchema = window.LarecompAdapter.toSchema(state);
+    } catch (err) {
+      if (window.showToast) showToast('LARECOMP DATA ERROR');
+      return;
+    }
+    window.__larecompState = state;
+    window.__larecompMode = true;
+    const prev = activeConfig;
+    const merged = JSON.parse(JSON.stringify(activeSchema));
+    merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat(lrSchema.tabs || []);
+    window.MCLALauncherAPI.loadSchema(merged);
+    const kept = {};
+    Object.keys(prev || {}).forEach(tabId => {
+      if (String(tabId).startsWith('lr_') || !activeConfig[tabId]) return;
+      kept[tabId] = prev[tabId];
+    });
+    if (Object.keys(kept).length) window.MCLALauncherAPI.loadConfig(kept);
+    if (payload && payload.error && window.showToast) showToast('LARECOMP: ' + String(payload.error).slice(0, 64));
   },
   getConfig: () => JSON.parse(JSON.stringify(activeConfig)),
   getResolvedConfig: () => buildResolvedValues(activeSchema, activeConfig),
@@ -2914,10 +3625,10 @@ window.MCLALauncherAPI = {
       if (!cv || typeof cv.name !== 'string' || known.has(cv.name.toLowerCase())) return;
       const base = { key: cv.name, label: cv.name.toUpperCase(), sub: cv.description || '', visible: true, tomlSection: cv.category || 'MCLA' };
       if (cv.type === 'bool') {
-        options.push({ ...base, type: 'cycle', values: ['ON', 'OFF'], valueMap: { ON: 'true', OFF: 'false' }, default: cv.default === 'true' ? 'ON' : 'OFF' });
+        options.push({ ...base, type: 'cycle', values: ['ON', 'OFF'], valueMap: { ON: true, OFF: false }, default: cv.default === 'true' ? 'ON' : 'OFF' });
       } else {
         const num = cv.type === 'int' || cv.type === 'float';
-        options.push({ ...base, type: 'text', maxLength: 120, values: [], valueMap: {}, default: num ? Number(cv.default) : cv.default });
+        options.push({ ...base, type: 'text', maxLength: 120, numericType: num ? cv.type : null, default: num ? Number(cv.default) : cv.default });
       }
     });
     if (!options.length) return;
@@ -2950,7 +3661,7 @@ window.MCLALauncherAPI = {
     renderScreen('none');
   },
   /* Accepts either UI-grouped { display: {...} }, TOML-grouped { graphics: {...}, display: {...} }, or flat { renderer_mode: 'd3d12', ... } */
-  loadConfig: (cfg) => {
+  loadConfig: (cfg, replace = false) => {
     if (!cfg || typeof cfg !== 'object') return;
     const findKeyCase = (obj, targetLower) => {
       if (!obj || typeof obj !== 'object') return undefined;
@@ -2961,6 +3672,9 @@ window.MCLALauncherAPI = {
     };
     (activeSchema.tabs || []).forEach(tab => {
       if (!tab.options || !activeConfig[tab.id]) return;
+      if (replace) tab.options.forEach(opt => {
+        if (opt.tomlSection || opt.key === 'custom_window_resolution') activeConfig[tab.id][opt.key] = opt.default;
+      });
       tab.options.forEach(opt => {
         const optLower = opt.key.toLowerCase();
         let candidate;
@@ -2994,7 +3708,7 @@ window.MCLALauncherAPI = {
     if (currentTab === 'mods') renderScreen('none');
   },
   setInputMode: (mode) => {
-    if (activeConfig.controls) activeConfig.controls.prompts = mode;
+    if (activeConfig.controls) activeConfig.controls.mcla_button_prompts = ({'XBOX 360':'xbox', PLAYSTATION:'ps', 'PC KEYBOARD':'pc'})[mode] || mode;
     renderFooterAndShoulders();
   },
   setDetectedDevice: (dev) => {
@@ -3013,6 +3727,11 @@ window.MCLALauncherAPI = {
     window.__mclaInstallReady = !!(s && s.ready);
     window.__mclaInstallRefresh();
     window.__mclaApplyLock();
+    if (window.__mclaInstallReady && window.__mclaRequestedTab) {
+      const tab = window.__mclaRequestedTab;
+      window.__mclaRequestedTab = null;
+      switchTab(tab, 'next');
+    }
   },
   setInstallLanguage: (lang) => {
     const valid = ['ar','fr','es','de','it','en'];
@@ -3020,6 +3739,7 @@ window.MCLALauncherAPI = {
     if (activeConfig.main) activeConfig.main.install_lang = Object.keys(MCLA_LANG_CODES).find(k => MCLA_LANG_CODES[k] === window.__mclaInstallLang) || 'ENGLISH';
     if (activeConfig.launcher) activeConfig.launcher.ui_language = Object.keys(MCLA_LANG_CODES).find(k => MCLA_LANG_CODES[k] === window.__mclaInstallLang) || 'ENGLISH';
     document.documentElement.dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = window.__mclaInstallLang;
     if (typeof initHeaderTabs === 'function') initHeaderTabs();
     window.__mclaInstallRefresh();
   },
@@ -3038,12 +3758,40 @@ window.MCLALauncherAPI = {
     window.__mclaInstallError = ok ? '' : (err || 'Install failed');
     window.__mclaInstallRefresh();
   },
+  /* Headless pipeline precache. The host only launches a marker-validated engine
+     whose binary advertises --precache-pipelines; exit 0 is complete and exit 4
+     is incomplete or no verified records. */
+  setPrecacheStatus: (s) => {
+    if (!s || typeof s !== 'object') return;
+    window.__mclaPrecacheStatus = {
+      state: String(s.state || 'failed'),
+      launched: !!s.launched,
+      exitCode: Number(s.exitCode) || 0,
+      detail: s.detail || ''
+    };
+    const text = mclaPrecacheLabel(window.__mclaPrecacheStatus);
+    const row = document.querySelector('#hudScreen .menu-row[data-key="precache_pipelines"]');
+    const valSpan = row && row.querySelector('.cycle-val');
+    if (valSpan) valSpan.textContent = text;
+    showToast('PIPELINE PRECACHE: ' + text);
+  },
   logError: (kind, detail) => window.MCLALauncherAPI.emitAction('logError', { kind: kind, detail: detail }),
   loadUiPrefs: (p) => {
     if (!p || typeof p !== 'object') return;
     window.__mclaUiPrefs = Object.assign({}, window.__mclaUiPrefs, p);
+    const prefs = window.__mclaUiPrefs;
+    const glow = Number(prefs.glow);
+    const period = glow >= 2 ? Math.round(glow * 7.5) / 100 : glow;
+    prefs.glow = Number.isFinite(period) ? Math.max(0.25, Math.min(1.2, period)) : 0.45;
+    Object.assign(activeConfig.launcher || {}, {
+      ui_font_scale: prefs.fontScale, ui_blur: prefs.blur, ui_glow: prefs.glow,
+      ui_anim: prefs.anim ? 'ON' : 'OFF', ui_window_drag: prefs.drag ? 'ON' : 'OFF'
+    });
     mclaApplyUiPrefs(false);
+    renderScreen('none');
   },
+  setReleaseVersion: (version) => { launcherReleaseVersion = version; },
+  checkUpdate: () => checkLauncherUpdate(),
   onAction: (fn) => {
     if (typeof fn === 'function') actionListeners.push(fn);
   },
@@ -3054,15 +3802,60 @@ window.MCLALauncherAPI = {
     try {
       localStorage.setItem(activeSchema.storageKey, JSON.stringify(activeConfig));
     } catch (e) {}
-    const resolved = buildResolvedValues(activeSchema, activeConfig);
+    const tabScoped = actionName === 'optionChanged' || actionName === 'restoreDefaults';
+    const optionKey = payload?.key === 'custom_window_resolution' ? 'resolution_preset' : payload?.key;
+    const resolved = buildResolvedValues(activeSchema, activeConfig, tabScoped ? payload?.tab : undefined,
+      actionName === 'optionChanged' ? optionKey : undefined);
     if (window.MCLAHostBridge) {
-      window.MCLAHostBridge.dispatch(actionName, activeSchema, activeConfig, resolved);
+      window.MCLAHostBridge.dispatch(actionName, activeSchema, activeConfig, resolved, payload);
     } else if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage({ action: actionName, payload: payload, extra: resolved });
     }
     actionListeners.forEach(fn => fn(actionName, payload, resolved));
   }
 };
+
+function mclaEscHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* LARecomp save/play: the host writes larecomp.toml from the adapter's text
+   output, so it travels as extra.toml rather than the MCLA resolved config. */
+function mclaEmitLarecomp(actionName) {
+  const toml = window.__larecompState && window.LarecompAdapter ? window.LarecompAdapter.toToml(window.__larecompState) : '';
+  const extra = { toml: toml };
+  if (window.MCLAHostBridge) {
+    window.MCLAHostBridge.dispatch(actionName, activeSchema, activeConfig, extra, {});
+  } else if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.postMessage({ action: actionName, extra: extra, payload: {} });
+  }
+}
+
+function mclaLarecompRefresh() {
+  if (!window.__larecompState || !window.LarecompAdapter) return;
+  let lrSchema;
+  try { lrSchema = window.LarecompAdapter.toSchema(window.__larecompState); } catch (err) { return; }
+  const prev = activeConfig;
+  const merged = JSON.parse(JSON.stringify(activeSchema));
+  merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat(lrSchema.tabs || []);
+  window.MCLALauncherAPI.loadSchema(merged);
+  Object.keys(prev || {}).forEach(tabId => {
+    if (String(tabId).startsWith('lr_') || !activeConfig[tabId]) return;
+    Object.assign(activeConfig[tabId], prev[tabId]);
+  });
+  renderScreen('none');
+}
+
+/* Routes an lr_* row change through the adapter; false means "not LARecomp". */
+function mclaLarecompApplyOption(tabId, opt, value) {
+  if (!window.__larecompState || !window.LarecompAdapter) return false;
+  if (!String(tabId).startsWith('lr_')) return false;
+  const valueId = opt && opt.valueMap && Object.prototype.hasOwnProperty.call(opt.valueMap, value)
+    ? opt.valueMap[value] : value;
+  window.__larecompState = window.LarecompAdapter.setOption(window.__larecompState, opt.key, valueId);
+  mclaLarecompRefresh();
+  return true;
+}
 
 try {
   const saved = localStorage.getItem(activeSchema.storageKey);
@@ -3074,10 +3867,8 @@ if (new URLSearchParams(window.location.search).get('transparent') === '1' || do
 }
 
 function getEffectivePromptFamily() {
-  const pref = activeConfig.controls ? activeConfig.controls.prompts : 'AUTO DETECT';
-  if (pref === 'XBOX 360') return 'xbox';
-  if (pref === 'PLAYSTATION') return 'ps';
-  if (pref === 'PC KEYBOARD') return 'pc';
+  const pref = activeConfig.controls?.mcla_button_prompts ?? 'auto';
+  if (['xbox', 'ps', 'pc'].includes(pref)) return pref;
   return detectedDevice;
 }
 
@@ -3135,6 +3926,9 @@ function makePromptIcon(role) {
 }
 
 let lastGamepadBtnMask = 0;
+let lastGamepadAxisX = 0;
+let lastGamepadAxisY = 0;
+let lastGamepadIndex = null;
 function detectGamepadModel(idStr) {
   const s = (idStr || '').toLowerCase();
   if (s.includes('playstation') || s.includes('dualsense') || s.includes('dualshock') || s.includes('054c')) return 'ps';
@@ -3169,36 +3963,52 @@ window.addEventListener('gamepaddisconnected', () => {
 });
 
 function pollGamepadLoop() {
-  if (navigator.getGamepads) {
-    const pads = navigator.getGamepads();
-    for (let i = 0; i < pads.length; i++) {
-      const gp = pads[i];
-      if (!gp) continue;
-      let mask = 0;
-      gp.buttons.forEach((b, idx) => { if (b.pressed) mask |= (1 << idx); });
-      const activeAxis = gp.axes.some(a => Math.abs(a) > 0.35);
-      if ((mask !== 0 || activeAxis) && detectedDevice === 'pc') {
-        detectedDevice = detectGamepadModel(gp.id);
+  const gp = Array.from(navigator.getGamepads?.() || []).find(pad => pad?.connected && pad.mapping === 'standard');
+  if (!gp) {
+    lastGamepadIndex = null;
+  } else {
+    let mask = 0;
+    gp.buttons.forEach((button, index) => { if (button.pressed) mask |= 1 << index; });
+    const x = gp.axes[0] || 0;
+    const y = gp.axes[1] || 0;
+    const previousMask = lastGamepadIndex === gp.index ? lastGamepadBtnMask : 0;
+    const previousX = lastGamepadIndex === gp.index ? lastGamepadAxisX : 0;
+    const previousY = lastGamepadIndex === gp.index ? lastGamepadAxisY : 0;
+    const rising = mask & ~previousMask;
+    const rtl = document.documentElement.dir === 'rtl';
+    if (mask || Math.abs(x) > 0.35 || Math.abs(y) > 0.35) {
+      const device = detectGamepadModel(gp.id);
+      if (device !== detectedDevice) {
+        detectedDevice = device;
         renderFooterAndShoulders();
       }
-      const rising = mask & ~lastGamepadBtnMask;
-      if (rising & (1 << 4)) prevTab();
-      if (rising & (1 << 5)) nextTab();
-      if (rising & (1 << 12)) moveSelection(-1);
-      if (rising & (1 << 13)) moveSelection(1);
-      if (rising & (1 << 0)) activateSelectedRow();
-      if ((rising & (1 << 1)) && currentTab !== 'main') switchTab('main', 'prev');
-      lastGamepadBtnMask = mask;
-      break;
     }
+    if (rising & (1 << 4)) (rtl ? nextTab : prevTab)();
+    if (rising & (1 << 5)) (rtl ? prevTab : nextTab)();
+    if ((rising & (1 << 12)) || (y < -0.5 && previousY >= -0.5)) moveSelection(-1);
+    if ((rising & (1 << 13)) || (y > 0.5 && previousY <= 0.5)) moveSelection(1);
+    if ((rising & (1 << 14)) || (x < -0.5 && previousX >= -0.5)) adjustSelected(rtl ? 1 : -1);
+    if ((rising & (1 << 15)) || (x > 0.5 && previousX <= 0.5)) adjustSelected(rtl ? -1 : 1);
+    if (rising & (1 << 0)) activateSelectedRow();
+    if (rising & (1 << 1)) {
+      if (window.__mclaListeningRow) cancelKeyListening();
+      else if (currentTab !== 'main') switchTab('main', 'prev');
+      else document.getElementById('btnFootExit')?.click();
+    }
+    lastGamepadIndex = gp.index;
+    lastGamepadBtnMask = mask;
+    lastGamepadAxisX = x;
+    lastGamepadAxisY = y;
   }
   requestAnimationFrame(pollGamepadLoop);
 }
 requestAnimationFrame(pollGamepadLoop);
 
+let glowMaskSerial = 0;
 function makeDashedIconSvg(symbol, active, size) {
-  const col = active ? '#d6e93a' : 'rgba(196, 220, 60, 0.46)';
-  const bgFill = active ? 'rgba(30, 32, 12, 0.85)' : 'rgba(18, 20, 14, 0.45)';
+  const ring = active ? '#aca038' : 'rgba(190, 177, 53, 0.65)';
+  const col = active ? '#f4f1e9' : '#e1ddd4';
+  const bgFill = active ? 'rgba(8, 8, 8, 0.82)' : 'rgba(50, 48, 46, 0.64)';
   let inner = '';
   if (symbol === 'play') {
     inner = `<polygon points="15,12 15,24 25,18" fill="${col}"/>`;
@@ -3215,22 +4025,35 @@ function makeDashedIconSvg(symbol, active, size) {
     inner = `<rect x="11.5" y="13" width="13" height="10" rx="1.2" fill="none" stroke="${col}" stroke-width="1.9"/>
              <line x1="11.5" y1="16.5" x2="24.5" y2="16.5" stroke="${col}" stroke-width="1.9"/>`;
   } else if (symbol === 'gamepad') {
-    inner = `<path d="M10.5 14.2 Q12 12.4 15.4 13.3 L20.6 13.3 Q24 12.4 25.5 14.2 Q27.2 16.6 25.7 20.2 Q24.6 22.8 22.7 21.5 L21 20.1 L15 20.1 L13.3 21.5 Q11.4 22.8 10.3 20.2 Q8.8 16.6 10.5 14.2 Z" fill="none" stroke="${col}" stroke-width="1.7"/>
-             <line x1="13.6" y1="16.3" x2="13.6" y2="18.5" stroke="${col}" stroke-width="1.7"/>
-             <line x1="12.5" y1="17.4" x2="14.7" y2="17.4" stroke="${col}" stroke-width="1.7"/>
-             <circle cx="21.3" cy="16.6" r="1.1" fill="${col}"/>
-             <circle cx="23" cy="18.4" r="1.1" fill="${col}"/>`;
+    inner = `<path d="M8 14.8Q10 11.8 15.5 13.4H20.5Q26 11.8 28 14.8Q30 18.2 27 21.6Q25 23.7 22.6 21.5L20.5 19.8H15.5L13.4 21.5Q11 23.7 9 21.6Q6 18.2 8 14.8Z" fill="${col}"/>
+             <path d="M12.7 14.4v5.4m-2.7-2.7h5.4" stroke="#262320" stroke-width="1.6"/>
+             <path d="M22.9 14.8h.1m2.2 2.2h.1m-2.4 2.2h.1m-2.4-2.2h.1" stroke="#262320" stroke-width="1.7" stroke-linecap="round"/>`;
   } else if (symbol === 'check') {
-    inner = `<path d="M11.5 18.2 L15.8 22 L24.5 13.5" fill="none" stroke="${col}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    inner = `<path d="M10.5 17.8 L15.1 22 L25.8 13.5" fill="none" stroke="${col}" stroke-width="3.1" stroke-linecap="square" stroke-linejoin="round"/>`;
+  } else if (symbol === 'tuning') {
+    inner = `<line x1="11" y1="13.5" x2="25" y2="13.5" stroke="${col}" stroke-width="1.9"/>
+             <circle cx="16" cy="13.5" r="2" fill="${col}"/>
+             <line x1="11" y1="18" x2="25" y2="18" stroke="${col}" stroke-width="1.9"/>
+             <circle cx="21" cy="18" r="2" fill="${col}"/>
+             <line x1="11" y1="22.5" x2="25" y2="22.5" stroke="${col}" stroke-width="1.9"/>
+             <circle cx="14" cy="22.5" r="2" fill="${col}"/>`;
   } else if (symbol === 'pause') {
-    inner = `<rect x="13.4" y="12.6" width="3.4" height="10.8" rx="1" fill="${col}"/>
-             <rect x="19.2" y="12.6" width="3.4" height="10.8" rx="1" fill="${col}"/>`;
+    inner = `<rect x="12.6" y="10.6" width="4" height="14.8" rx=".5" fill="${col}"/>
+             <rect x="19.4" y="10.6" width="4" height="14.8" rx=".5" fill="${col}"/>`;
   }
 
-  return `<svg width="${size}" height="${size}" viewBox="0 0 36 36">
+  const maskId = 'tab-glow-' + ++glowMaskSerial;
+  const dashes = 'cx="18" cy="18" r="15.1" fill="none" stroke-width="3" stroke-dasharray="7 4.86"';
+  const glow = active ? `
+    <defs><mask id="${maskId}"><circle ${dashes} stroke="white"/></mask></defs>
+    <g mask="url(#${maskId})"><g class="disc-glow">
+      <circle cx="18" cy="18" r="15.1" fill="none" stroke="#ece66b" stroke-opacity=".54" stroke-width="4.4" stroke-dasharray="42 52.88" stroke-dashoffset="23"/>
+      <circle cx="18" cy="18" r="15.1" fill="none" stroke="#fff88a" stroke-width="4.4" stroke-dasharray="17 77.88" stroke-dashoffset="1"/>
+    </g></g>` : '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 36 36" aria-hidden="true">
     <circle cx="18" cy="18" r="15" fill="${bgFill}"/>
-    <circle class="disc-glow" cx="18" cy="18" r="15.5" fill="none" stroke="${col}" stroke-width="4.6" stroke-linecap="round" stroke-dasharray="12 86"/>
-    <circle class="dash-ring" cx="18" cy="18" r="15.5" fill="none" stroke="${col}" stroke-width="2.5" stroke-dasharray="6.2 3.5"/>
+    <circle class="dash-ring" ${dashes} stroke="${ring}"/>
+    ${glow}
     ${inner}
   </svg>`;
 }
@@ -3243,33 +4066,32 @@ function initHeaderTabs() {
     btn.className = 'tab-item' + (tab.id === currentTab ? ' active' : '');
     btn.dataset.tabId = tab.id;
     btn.title = tab.title;
-    btn.innerHTML = `<span class="tab-icon-wrap">${makeDashedIconSvg(mclaTabIcon(tab), tab.id === currentTab, 27)}</span><span class="tab-title">${mclaTabTitle(tab.id)}</span>`;
+    btn.innerHTML = `<span class="tab-icon-wrap"></span><span class="tab-title">${mclaTabTitle(tab.id, tab.title)}</span>`;
     btn.addEventListener('click', () => switchTab(tab.id));
     strip.appendChild(btn);
   });
+  updateHeaderTabsState();
   window.__mclaApplyLock();
 }
 
-function updateHeaderTabsState() {
+function updateHeaderTabsState(selectedTab = currentTab) {
   const strip = document.getElementById('tabsStrip');
-  strip.querySelectorAll('.tab-item').forEach((btn) => {
+  const tabs = Array.from(strip.querySelectorAll('.tab-item'));
+  const picked = tabs.findIndex(btn => btn.dataset.tabId === selectedTab);
+  const first = Math.max(0, Math.min(picked - 1, tabs.length - 3));
+  tabs.forEach((btn, index) => {
     const tId = btn.dataset.tabId;
-    const isAct = (tId === currentTab);
+    const isAct = (tId === selectedTab);
     const tabObj = activeSchema.tabs.find(t => t.id === tId);
     btn.classList.toggle('active', isAct);
-    btn.querySelector('.tab-icon-wrap').innerHTML = makeDashedIconSvg(mclaTabIcon(tabObj), isAct, isAct ? 28 : 26);
+    btn.hidden = index < first || index >= first + 3;
+    const iconState = String(isAct);
+    if (!btn.hidden && btn.dataset.iconState !== iconState) {
+      btn.querySelector('.tab-icon-wrap').innerHTML = makeDashedIconSvg(mclaTabIcon(tabObj), isAct, isAct ? 46 : 40);
+      btn.dataset.iconState = iconState;
+    }
   });
 }
-
-const assembly = document.getElementById('launcherAssembly');
-
-document.addEventListener('mousemove', (e) => {
-  if (assembly.classList.contains('kick-next') || assembly.classList.contains('kick-prev')) return;
-  const nx = (e.clientX / window.innerWidth) - 0.5;
-  const ny = (e.clientY / window.innerHeight) - 0.5;
-  assembly.style.setProperty('--tilt-x', (1.4 - ny * 2.2).toFixed(2) + 'deg');
-  assembly.style.setProperty('--tilt-y', (-5.2 + nx * 3.2).toFixed(2) + 'deg');
-});
 
 /* Borderless window dragging contract */
 document.getElementById('windowDragStrip').addEventListener('mousedown', (e) => {
@@ -3296,42 +4118,44 @@ function switchTab(nextTabId, direction) {
   if (nextTabId === currentTab || isTransitioning) return;
   if (!window.__mclaInstallReady && nextTabId !== 'main') return;
   cancelKeyListening();
-  isTransitioning = true;
-
-  // A delayed highlight from a previous screen can overwrite the new screen's
-  // highlight (especially in Controls, where row entry is staggered). Cancel it
-  // before changing screens so it cannot land on the replacement rows.
-  if (window.__mclaHighlightTimer) {
-    clearTimeout(window.__mclaHighlightTimer);
-    window.__mclaHighlightTimer = null;
-  }
-
   const visibleTabs = activeSchema.tabs.filter(t => t.visible !== false);
   const curIdx = visibleTabs.findIndex(t => t.id === currentTab);
   const nxtIdx = visibleTabs.findIndex(t => t.id === nextTabId);
+  if (nxtIdx < 0) return;
   const dir = direction || (nxtIdx > curIdx ? 'next' : 'prev');
 
   const screenEl = document.getElementById('hudScreen');
-  const footerEl = document.getElementById('hudFooter');
   const hlBar = document.getElementById('rowHighlightBar');
-
-  hlBar.classList.remove('visible');
-  footerEl.classList.add('dimmed');
-
-  currentTab = nextTabId;
-  selectedRowIdx = 0;
-  updateHeaderTabsState();
-
-  assembly.classList.add(dir === 'next' ? 'kick-next' : 'kick-prev');
-  screenEl.classList.add(dir === 'next' ? 'exiting-next' : 'exiting-prev');
-
-  setTimeout(() => {
+  const swap = () => {
     screenEl.classList.remove('exiting-next', 'exiting-prev');
-    assembly.classList.remove('kick-next', 'kick-prev');
-    renderScreen(dir);
-    footerEl.classList.remove('dimmed');
+    currentTab = nextTabId;
+    selectedRowIdx = 0;
+    screenEl.scrollTop = 0;
+    renderScreen(menuMotionEnabled() ? dir : 'none');
     isTransitioning = false;
-  }, 95);
+  };
+  if (!menuMotionEnabled()) { swap(); return; }
+  isTransitioning = true;
+  updateHeaderTabsState(nextTabId);
+  hlBar.classList.remove('visible', 'enter-next', 'enter-prev');
+  screenEl.classList.add('exiting-' + dir);
+  const exitMs = parseFloat(getComputedStyle(screenEl).getPropertyValue('--tab-exit-duration'));
+  setTimeout(swap, exitMs);
+}
+
+function menuMotionEnabled() {
+  return !document.documentElement.classList.contains('no-anim') &&
+    !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function requestLauncherClose() {
+  const panel = document.getElementById('launcherAssembly');
+  const close = () => window.MCLALauncherAPI.emitAction('exitLauncher', null);
+  if (!menuMotionEnabled()) { close(); return; }
+  if (panel.classList.contains('is-closing')) return;
+  panel.classList.add('is-closing');
+  const closeMs = parseFloat(getComputedStyle(panel).getPropertyValue('--panel-close-duration'));
+  setTimeout(close, closeMs);
 }
 
 let toastTimer = null;
@@ -3341,6 +4165,20 @@ function showToast(msg) {
   t.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('visible'), 2000);
+}
+
+function mclaPrecacheLabel(s) {
+  const state = s && s.state ? s.state : '';
+  if (state === 'checking') return 'CHECKING...';
+  if (state === 'running') return 'RUNNING...';
+  if (state === 'done') return 'DONE - EXIT 0';
+  if (state === 'incomplete') return 'INCOMPLETE - EXIT 4';
+  if (state === 'timeout') return 'TIMED OUT';
+  if (state === 'unsupported') return 'FLAG NOT SUPPORTED';
+  if (state === 'missing') return 'MCLA.EXE MISSING';
+  if (state === 'busy') return 'ALREADY RUNNING';
+  if (state === 'failed') return 'FAILED - EXIT ' + ((s && s.exitCode) || 0);
+  return 'HEADLESS REPLAY';
 }
 
 function updateHighlightBar(animate) {
@@ -3372,7 +4210,7 @@ function moveSelection(delta) {
   updateHighlightBar(true);
   const sel = rows[selectedRowIdx];
   if (sel && typeof sel.scrollIntoView === 'function') {
-    sel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    sel.scrollIntoView({ block: 'nearest', behavior: menuMotionEnabled() ? 'smooth' : 'auto' });
   }
 }
 
@@ -3380,10 +4218,12 @@ function formatSliderVal(opt, v) {
   const num = Number(v);
   if (Number.isNaN(num)) return String(v);
   const rounded = Math.round(num * 100) / 100;
+  if (opt.key === 'ui_glow') return rounded.toFixed(2) + ' s';
   return (opt.max <= 2.5) ? rounded.toFixed(2) + 'x' : String(rounded) + '%';
 }
 
 function adjustSelected(delta) {
+  if (isTransitioning) return;
   const rows = document.getElementById('hudScreen').querySelectorAll('.menu-row');
   const row = rows[selectedRowIdx];
   if (!row || row.classList.contains('is-locked')) return;
@@ -3404,9 +4244,12 @@ function adjustSelected(delta) {
     return;
   }
   activeConfig[tabObj.id][opt.key] = nextVal;
+  if (opt.key === 'mcla_button_prompts') renderFooterAndShoulders();
   if (mclaHandleUiOption(opt, row, nextVal)) return;
   if (opt.key === 'install_lang') {
     window.__mclaInstallLang = mclaLangCode(nextVal);
+    document.documentElement.dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = window.__mclaInstallLang;
     updateRowValueUI(row, opt, nextVal);
     window.MCLALauncherAPI.emitAction('setInstallLanguage', { language: window.__mclaInstallLang });
     initHeaderTabs();
@@ -3415,10 +4258,12 @@ function adjustSelected(delta) {
   }
   if (opt.key === 'ui_language') {
     window.__mclaInstallLang = mclaLangCode(nextVal);
+    document.documentElement.dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = window.__mclaInstallLang;
     updateRowValueUI(row, opt, nextVal);
     window.MCLALauncherAPI.emitAction('setInstallLanguage', { language: window.__mclaInstallLang });
-    document.documentElement.dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
     initHeaderTabs();
+    window.__mclaInstallRefresh();
     return;
   }
   updateRowValueUI(row, opt, nextVal);
@@ -3428,6 +4273,7 @@ function adjustSelected(delta) {
 }
 
 function activateSelectedRow() {
+  if (isTransitioning) return;
   const rows = document.getElementById('hudScreen').querySelectorAll('.menu-row');
   const row = rows[selectedRowIdx];
   if (!row || row.classList.contains('is-locked')) return;
@@ -3447,15 +4293,18 @@ function attachRowEvents(row, idx) {
 
 function makeShoulderIcon(label) {
   return `<svg width="38" height="22" viewBox="0 0 38 22">
-    <defs><linearGradient id="shB" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e8eef2"/><stop offset="100%" stop-color="#99a4ac"/></linearGradient></defs>
-    <rect x="2" y="2" width="34" height="18" rx="4" fill="url(#shB)" stroke="#1b2024" stroke-width="1.4"/>
-    <text x="19" y="15" text-anchor="middle" fill="#101418" font-size="12" font-weight="800" font-family="inherit">${label}</text>
+    <path d="M3 3h32v16H3Z" fill="#5c5a55" stroke="#a39e94" stroke-width="1.4"/>
+    <path d="M5 5h28M5 18h28" stroke="#bbb7ac" stroke-opacity=".64"/>
+    <text x="19" y="16" text-anchor="middle" fill="#f1eee9" font-size="14" font-weight="700" font-family="inherit">${label}</text>
   </svg>`;
 }
 
 function renderFooterAndShoulders() {
-  document.getElementById('btnPrevTab').innerHTML = makeShoulderIcon('L1');
-  document.getElementById('btnNextTab').innerHTML = makeShoulderIcon('R1');
+  const family = getEffectivePromptFamily();
+  const [prev, next] = family === 'ps' ? ['L1', 'R1'] : family === 'xbox' ? ['LB', 'RB'] : ['Q', 'E'];
+  const rtl = document.documentElement.dir === 'rtl';
+  document.getElementById('btnPrevTab').innerHTML = makeShoulderIcon(rtl ? next : prev);
+  document.getElementById('btnNextTab').innerHTML = makeShoulderIcon(rtl ? prev : next);
   const footer = document.getElementById('hudFooter');
   const tabObj = activeSchema.tabs.find(t => t.id === currentTab) || activeSchema.tabs[0];
   footer.innerHTML = '';
@@ -3469,13 +4318,9 @@ function renderFooterAndShoulders() {
       </div>
     `;
     footer.querySelector('#btnFootExit').addEventListener('click', () => {
-      window.MCLALauncherAPI.emitAction('exitLauncher', null);
-      showToast('EXIT LAUNCHER');
+      requestLauncherClose();
     });
-    footer.querySelector('#btnFootLaunch').addEventListener('click', () => {
-      window.MCLALauncherAPI.emitAction('launchGame', activeConfig);
-      showToast('LAUNCHING MCLA PC RECOMP...');
-    });
+    footer.querySelector('#btnFootLaunch').addEventListener('click', activateSelectedRow);
   } else {
     footer.innerHTML = `
       <div class="footer-left">
@@ -3483,19 +4328,31 @@ function renderFooterAndShoulders() {
       </div>
       <div class="footer-right">
         <button class="footer-prompt" id="btnFootBack">${mclaText('back')} ${makePromptIcon('back')}</button>
-        <button class="footer-prompt" id="btnFootApply">${mclaText('apply')} ${makePromptIcon('accept')}</button>
+        <button class="footer-prompt" id="btnFootApply">${mclaText('accept')} ${makePromptIcon('accept')}</button>
       </div>
     `;
     footer.querySelector('#btnFootDefaults').addEventListener('click', () => {
+      if (window.__larecompMode && String(tabObj.id).startsWith('lr_')) {
+        showToast('LARECOMP DEFAULTS: EDIT LARECOMP.TOML');
+        return;
+      }
       const def = buildDefaultConfig(activeSchema);
       activeConfig[tabObj.id] = def[tabObj.id];
-      window.MCLALauncherAPI.emitAction('restoreDefaults', { tab: tabObj.id });
+      if (tabObj.id === 'launcher') {
+        window.MCLALauncherAPI.setInstallLanguage('en');
+        window.MCLALauncherAPI.emitAction('setInstallLanguage', { language: 'en' });
+        tabObj.options.forEach(opt => mclaHandleUiOption(opt, null, opt.default, false));
+        mclaApplyUiPrefs(true);
+      } else {
+        window.MCLALauncherAPI.emitAction('restoreDefaults', { tab: tabObj.id });
+      }
       renderScreen('none');
       showToast('RESTORED DEFAULTS');
     });
     footer.querySelector('#btnFootBack').addEventListener('click', () => switchTab('main', 'prev'));
     footer.querySelector('#btnFootApply').addEventListener('click', () => {
-      window.MCLALauncherAPI.emitAction('saveConfig', activeConfig);
+      if (window.__larecompMode && String(tabObj.id).startsWith('lr_')) mclaEmitLarecomp('saveLarecomp');
+      else window.MCLALauncherAPI.emitAction('saveConfig', activeConfig);
       showToast('SETTINGS SAVED & APPLIED');
       switchTab('main', 'prev');
     });
@@ -3523,12 +4380,12 @@ function updateRowValueUI(row, opt, newVal) {
 const MCLA_LANG_CODES = {'ENGLISH':'en','العربية':'ar','FRANÇAIS':'fr','ESPAÑOL':'es','DEUTSCH':'de','ITALIANO':'it'};
 function mclaLangCode(v) { return MCLA_LANG_CODES[v] || 'en'; }
 const MCLA_TAB_TITLES = {
-  en: { main:'PLAY', display:'DISPLAY', graphics:'GRAPHICS', controls:'CONTROLS', advanced:'ADVANCED', files:'TOOLS', launcher:'SETTINGS', mods:'MODS' },
-  ar: { main:'تشغيل', display:'العرض', graphics:'الرسوميات', controls:'التحكم', advanced:'متقدم', files:'الأدوات', launcher:'الإعدادات', mods:'المودات' },
-  fr: { main:'JOUER', display:'AFFICHAGE', graphics:'GRAPHIQUES', controls:'COMMANDES', advanced:'AVANCÉ', files:'OUTILS', launcher:'RÉGLAGES', mods:'MODS' },
-  es: { main:'JUGAR', display:'PANTALLA', graphics:'GRÁFICOS', controls:'CONTROLES', advanced:'AVANZADO', files:'HERRAMIENTAS', launcher:'AJUSTES', mods:'MODS' },
-  de: { main:'SPIELEN', display:'ANZEIGE', graphics:'GRAFIK', controls:'STEUERUNG', advanced:'ERWEITERT', files:'WERKZEUGE', launcher:'EINSTELLUNGEN', mods:'MODS' },
-  it: { main:'GIOCA', display:'DISPLAY', graphics:'GRAFICA', controls:'CONTROLLI', advanced:'AVANZATE', files:'STRUMENTI', launcher:'IMPOSTAZIONI', mods:'MOD' }
+  en: { main:'LAUNCHER', display:'DISPLAY', graphics:'GRAPHICS', controls:'CONTROLS', advanced:'ADVANCED', files:'TOOLS', launcher:'SETTINGS', mods:'MODS' },
+  ar: { main:'اللانشر', display:'العرض', graphics:'الرسوميات', controls:'التحكم', advanced:'متقدم', files:'الأدوات', launcher:'الإعدادات', mods:'المودات' },
+  fr: { main:'LANCEUR', display:'AFFICHAGE', graphics:'GRAPHIQUES', controls:'COMMANDES', advanced:'AVANCÉ', files:'OUTILS', launcher:'RÉGLAGES', mods:'MODS' },
+  es: { main:'LANZADOR', display:'PANTALLA', graphics:'GRÁFICOS', controls:'CONTROLES', advanced:'AVANZADO', files:'HERRAMIENTAS', launcher:'AJUSTES', mods:'MODS' },
+  de: { main:'STARTER', display:'ANZEIGE', graphics:'GRAFIK', controls:'STEUERUNG', advanced:'ERWEITERT', files:'WERKZEUGE', launcher:'EINSTELLUNGEN', mods:'MODS' },
+  it: { main:'LAUNCHER', display:'DISPLAY', graphics:'GRAFICA', controls:'CONTROLLI', advanced:'AVANZATE', files:'STRUMENTI', launcher:'IMPOSTAZIONI', mods:'MOD' }
 };
 const MCLA_FOOTER_TEXT = {
   en: { exit:'EXIT', accept:'ACCEPT', defaults:'DEFAULTS', back:'BACK', apply:'APPLY', play:'PLAY', playSub:'LAUNCH MCLA.EXE', quit:'QUIT', quitSub:'CLOSE THE LAUNCHER' },
@@ -3547,23 +4404,23 @@ const MCLA_OPTION_AR = {
   'DISPLAY MODE':'نمط العرض','WINDOW RESOLUTION':'دقة النافذة','RENDER SCALE':'مقياس الرسم','FPS LIMIT':'حد الإطارات','V-SYNC':'المزامنة','ASPECT RATIO':'نسبة الأبعاد','HUD SCALE':'حجم الواجهة','HDR10':'HDR10','DISPLAY GAMMA':'غاما العرض','MOTION BLUR':'طمس الحركة','DEPTH OF FIELD':'عمق المجال','HIDE CURSOR':'إخفاء المؤشر','AUDIO GAIN':'مستوى الصوت','BRIGHTNESS':'السطوع','720P BACKBUFFER':'المخزن 720P','CUSTOM WIDTH × HEIGHT':'عرض × ارتفاع مخصص',
   'GRAPHICS PRESET':'إعداد الرسوميات','CONTROL PRESET':'إعداد التحكم','RESET KEYMAP':'إعادة تعيين المفاتيح','BUTTON PROMPTS':'رموز الأزرار','VIBRATION':'الاهتزاز','LEFT DEADZONE':'المنطقة الميتة اليسرى','RIGHT DEADZONE':'المنطقة الميتة اليمنى',
   'A - SOUTH BUTTON':'A - الزر الجنوبي','B - EAST BUTTON':'B - الزر الشرقي','X - WEST BUTTON':'X - الزر الغربي','Y - NORTH BUTTON':'Y - الزر الشمالي','LB - LEFT SHOULDER':'LB - الكتف الأيسر','RB - RIGHT SHOULDER':'RB - الكتف الأيمن','LT - LEFT TRIGGER':'LT - الزناد الأيسر','RT - RIGHT TRIGGER':'RT - الزناد الأيمن','LT - LEFT TRIGGER (AXIS)':'LT - محور الزناد الأيسر','RT - RIGHT TRIGGER (AXIS)':'RT - محور الزناد الأيمن','LS - LEFT STICK CLICK':'LS - ضغط العصا اليسرى','RS - RIGHT STICK CLICK':'RS - ضغط العصا اليمنى','D-PAD UP':'الوسادة - أعلى','D-PAD DOWN':'الوسادة - أسفل','D-PAD LEFT':'الوسادة - يسار','D-PAD RIGHT':'الوسادة - يمين','LEFT STICK LEFT':'العصا اليسرى - يسار','LEFT STICK RIGHT':'العصا اليسرى - يمين','RIGHT STICK UP':'العصا اليمنى - أعلى','RIGHT STICK DOWN':'العصا اليمنى - أسفل','RIGHT STICK LEFT':'العصا اليمنى - يسار','RIGHT STICK RIGHT':'العصا اليمنى - يمين','START BUTTON':'زر البدء','BACK BUTTON':'زر الرجوع','LOG KEYMAP':'سجل المفاتيح',
-  'PROFILE NAME':'اسم الملف','LOCAL SIGN-IN SLOTS':'مساحات الدخول المحلية','OPEN GAME FOLDER':'فتح مجلد اللعبة','CHANGE GAME FOLDER':'تغيير مجلد اللعبة','BUILD LOGS':'سجلات البناء','BACKUP SETTINGS':'نسخ الإعدادات','RESTORE SETTINGS':'استعادة الإعدادات','CHECK UPDATE':'فحص التحديث','MORE MCLA.EXE OPTS':'خيارات إضافية','PREPARE SHADERS':'تجهيز الشيدرات','REBUILD FROM ISO':'إعادة البناء من ISO',
+  'PROFILE NAME':'اسم الملف','LOCAL SIGN-IN SLOTS':'مساحات الدخول المحلية','OPEN GAME FOLDER':'فتح مجلد اللعبة','CHANGE GAME FOLDER':'تغيير مجلد اللعبة','BUILD LOGS':'سجلات البناء','BACKUP SETTINGS':'نسخ الإعدادات','RESTORE SETTINGS':'استعادة الإعدادات','CHECK UPDATE':'فحص التحديث','IMPORT CAREER SAVE':'استيراد حفظ المسيرة','OPEN CAREER SAVES':'فتح مجلد حفظ المسيرة','MORE MCLA.EXE OPTS':'خيارات إضافية','PREPARE SHADERS':'تجهيز الشيدرات','PRECACHE PIPELINES':'تجهيز خطوط الرسم','REBUILD FROM ISO':'إعادة البناء من ISO',
   'SOURCE FOLDER':'مجلد المصدر','PLAY':'تشغيل','QUIT':'إغلاق',
-  'RENDERER':'المصيب','FULLSCREEN BLUR':'طمس ملء الشاشة','RACE SHADOWS (cvar)':'ظلال السباق','FAST CAR SHADOWS (cvar)':'ظلال السيارات السريعة','HARDWARE OCCLUSION CULLING':'إخفاء بالإغلاق العتادي','TWO-STAGE RENDERING':'رسم على مرحلتين','MULTI-THREADED DRAW PREP':'تحضير الرسم متعدد الخيوط','PARALLEL DRAW RECORDING':'تسجيل الرسم المتوازي','CPU TEXTURE MIPS':'مستويات نسيج المعالج','RESOLVED TEXTURE MIPS':'مستويات النسيج المحلولة','MSAA LINE GUARD':'حماية خطوط MSAA','PATCH GROUPS':'مجموعات التصحيح','HDR10 OUTPUT':'إخراج HDR10','DISPLAY GAMMA LUT':'جدول غاما العرض','IN-GAME SETTINGS MENU':'قائمة الإعدادات داخل اللعبة','INTRO VIDEOS':'فيديوهات البداية','CHECKPOINT SWEEP':'مسح نقاط الفحص','CONTINUOUS PHYSICS':'فيزياء مستمرة','FLOAT CLOCK':'ساعة عائمة','PACE AT SWAP':'إيقاع عند التبديل','SWAP UNLOCK':'فتح التبديل','DT MAX':'أقصى زمن إطار','POLL SPIN (us)':'دوران الاستطلاع','POLL TAIL (us)':'ذيل الاستطلاع','POLL WAIT':'انتظار الاستطلاع','PUMP WAKE ON DEMAND':'إيقاظ عند الطلب','PUMP WAKE PAUSE (s)':'توقف إيقاظ المضخة','PUMP SLEEP MAX (ms)':'أقصى نوم للمضخة','PAD LATCH (ms)':'تثبيت الوسادة','ADAPTIVE AUDIO BUFFER':'مخزن صوت تكيفي'
+  'RENDERER':'المحرك','FULLSCREEN BLUR':'طمس ملء الشاشة','RACE SHADOWS (cvar)':'ظلال السباق','FAST CAR SHADOWS (cvar)':'ظلال السيارات السريعة','HARDWARE OCCLUSION CULLING':'إخفاء بالإغلاق العتادي','TWO-STAGE RENDERING':'رسم على مرحلتين','MULTI-THREADED DRAW PREP':'تحضير الرسم متعدد الخيوط','PARALLEL DRAW RECORDING':'تسجيل الرسم المتوازي','CPU TEXTURE MIPS':'مستويات نسيج المعالج','RESOLVED TEXTURE MIPS':'مستويات النسيج المحلولة','MSAA LINE GUARD':'حماية خطوط MSAA','PATCH GROUPS':'مجموعات التصحيح','HDR10 OUTPUT':'إخراج HDR10','DISPLAY GAMMA LUT':'جدول غاما العرض','IN-GAME SETTINGS MENU':'قائمة الإعدادات داخل اللعبة','INTRO VIDEOS':'فيديوهات البداية','CHECKPOINT SWEEP':'مسح نقاط الفحص','CONTINUOUS PHYSICS':'فيزياء مستمرة','FLOAT CLOCK':'ساعة عائمة','PACE AT SWAP':'إيقاع عند التبديل','SWAP UNLOCK':'فتح التبديل','DT MAX':'أقصى زمن إطار','POLL SPIN (us)':'دوران الاستطلاع','POLL TAIL (us)':'ذيل الاستطلاع','POLL WAIT':'انتظار الاستطلاع','PUMP WAKE ON DEMAND':'إيقاظ عند الطلب','PUMP WAKE PAUSE (s)':'توقف إيقاظ المضخة','PUMP SLEEP MAX (ms)':'أقصى نوم للمضخة','PAD LATCH (ms)':'تثبيت الوسادة','ADAPTIVE AUDIO BUFFER':'مخزن صوت تكيفي','CONTROL STYLE':'نمط التحكم','ACCELERATE':'تسريع','BRAKE / REVERSE':'فرامل / رجوع','STEER LEFT':'توجيه لليسار','STEER RIGHT':'توجيه لليمين','HANDBRAKE':'فرامل اليد','NITRO':'نيترو','LOOK BACK':'النظر للخلف','CAMERA VIEW':'عرض الكاميرا','CAMERA LEFT':'الكاميرا يسار','CAMERA RIGHT':'الكاميرا يمين','HORN':'بوق'
 };
-const MCLA_OPTION_OTHERS = {fr:{"720P BACKBUFFER":["TAMPON 720P"],"A - SOUTH BUTTON":["A - BOUTON SUD"],"ADAPTIVE AUDIO BUFFER":["TAMPON AUDIO ADAPTATIF"],"ANIMATIONS":["ANIMATIONS"],"ASPECT RATIO":["FORMAT"],"AUDIO GAIN":["GAIN AUDIO"],"B - EAST BUTTON":["B - BOUTON EST"],"BACK BUTTON":["BOUTON RETOUR"],"BACKUP SETTINGS":["SAUVEGARDER"],"BUILD LOGS":["JOURNAUX DE BUILD"],"BUTTON PROMPT OVERRIDE":["FORÇAGE DES BOUTONS"],"BUTTON PROMPTS":["ICÔNES DE BOUTONS"],"CHANGE GAME FOLDER":["CHANGER DOSSIER DU JEU"],"CHECK UPDATE":["VÉRIFIER MISE À JOUR"],"CHECKPOINT SWEEP":["BALAYAGE DES CHECKPOINTS"],"CONTINUOUS PHYSICS":["PHYSIQUE CONTINUE"],"CONTROL PRESET":["PRÉRÉGLAGE CONTRÔLES"],"CPU TEXTURE MIPS":["MIPS TEXTURE CPU"],"CUSTOM WIDTH × HEIGHT":["LARGEUR × HAUTEUR PERSONNALISÉE"],"D-PAD DOWN":["D-PAD BAS"],"D-PAD LEFT":["D-PAD GAUCHE"],"D-PAD RIGHT":["D-PAD DROITE"],"D-PAD UP":["D-PAD HAUT"],"DEPTH OF FIELD":["PROFONDEUR DE CHAMP"],"DISPLAY GAMMA":["GAMMA D'AFFICHAGE"],"DISPLAY GAMMA LUT":["TABLE GAMMA AFFICHAGE"],"DISPLAY MODE":["MODE D'AFFICHAGE"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["OMBRES VOITURE RAPIDES"],"FLOAT CLOCK":["HORLOGE FLOTTANTE"],"FPS LIMIT":["LIMITE FPS"],"FULLSCREEN BLUR":["FLOU PLEIN ÉCRAN"],"GLOW SPEED":["VITESSE DE LUEUR"],"GRAPHICS PRESET":["PRÉRÉGLAGE GRAPHIQUES"],"HARDWARE OCCLUSION CULLING":["ELIMINATION OCCLUSION MATÉRIEL"],"HDR10":["HDR10"],"HDR10 OUTPUT":["SORTIE HDR10"],"HIDE CURSOR":["MASQUER CURSEUR"],"HUD SCALE":["ÉCHELLE HUD"],"IN-GAME SETTINGS MENU":["MENU RÉGLAGES EN JEU"],"INTRO VIDEOS":["VIDÉOS D'INTRO"],"LANGUAGE":["LANGUE"],"LB - LEFT SHOULDER":["LB - ÉPAULE GAUCHE"],"LEFT DEADZONE":["ZONE MORTE GAUCHE"],"LEFT STICK LEFT":["STICK GAUCHE - GAUCHE"],"LEFT STICK RIGHT":["STICK GAUCHE - DROITE"],"LOCAL SIGN-IN SLOTS":["EMPLACEMENTS CONNEXION LOCALE"],"LOG KEYMAP":["JOURNAL DES TOUCHES"],"LS - LEFT STICK CLICK":["LS - CLIC STICK GAUCHE"],"LT - LEFT TRIGGER":["LT - GÂCHETTE GAUCHE"],"LT - LEFT TRIGGER (AXIS)":["LT - GÂCHETTE GAUCHE (AXE)"],"MORE MCLA.EXE OPTS":["PLUS D'OPTIONS MCLA.EXE"],"MOTION BLUR":["FLOU DE MOUVEMENT"],"MSAA LINE GUARD":["PROTECTION LIGNES MSAA"],"MULTI-THREADED DRAW PREP":["PRÉPARATION DESSIN MULTI-THREAD"],"OPEN GAME FOLDER":["OUVRIR DOSSIER DU JEU"],"PACE AT SWAP":["RYTHME AU SWAP"],"PAD LATCH (ms)":["VERROU MANETTE (ms)"],"PANEL BLUR":["FLOU DU PANNEAU"],"PARALLEL DRAW RECORDING":["ENREGISTREMENT DESSIN PARALLÈLE"],"PATCH GROUPS":["GROUPES DE PATCH"],"PLAY":["JOUER"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLYPHES PLAYSTATION (FORÇAGE)"],"POLL SPIN (us)":["ATTENTE ACTIVE (us)"],"POLL TAIL (us)":["QUEUE D'ATTENTE (us)"],"POLL WAIT":["ATTENTE POLL"],"PREPARE SHADERS":["PRÉPARER LES SHADERS"],"PROFILE NAME":["NOM DU PROFIL"],"PUMP SLEEP MAX (ms)":["SOMMEIL MAX POMPE (ms)"],"PUMP WAKE ON DEMAND":["RÉVEIL POMPE À LA DEMANDE"],"PUMP WAKE PAUSE (s)":["PAUSE RÉVEIL POMPE (s)"],"QUIT":["QUITTER"],"RACE SHADOWS (cvar)":["OMBRES DE COURSE"],"RB - RIGHT SHOULDER":["RB - ÉPAULE DROITE"],"REBUILD FROM ISO":["RECONSTRUIRE DEPUIS ISO"],"RENDER SCALE":["ÉCHELLE DE RENDU"],"RENDERER":["MOTEUR DE RENDU"],"RESET KEYMAP":["RÉINITIALISER LES TOUCHES"],"RESOLVED TEXTURE MIPS":["MIPS TEXTURE RÉSOLUES"],"RESTORE SETTINGS":["RESTAURER LES RÉGLAGES"],"RIGHT DEADZONE":["ZONE MORTE DROITE"],"RIGHT STICK DOWN":["STICK DROIT - BAS"],"RIGHT STICK LEFT":["STICK DROIT - GAUCHE"],"RIGHT STICK RIGHT":["STICK DROIT - DROITE"],"RIGHT STICK UP":["STICK DROIT - HAUT"],"RS - RIGHT STICK CLICK":["RS - CLIC STICK DROIT"],"RT - RIGHT TRIGGER":["RT - GÂCHETTE DROITE"],"RT - RIGHT TRIGGER (AXIS)":["RT - GÂCHETTE DROITE (AXE)"],"SOURCE FOLDER":["DOSSIER SOURCE"],"START BUTTON":["BOUTON START"],"SWAP UNLOCK":["DÉVERROUILLAGE SWAP"],"TEXT SIZE":["TAILLE DU TEXTE"],"TWO-STAGE RENDERING":["RENDU EN DEUX ÉTAPES"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRATION"],"WINDOW DRAG":["DÉPLACEMENT FENÊTRE"],"WINDOW RESOLUTION":["RÉSOLUTION FENÊTRE"],"X - WEST BUTTON":["X - BOUTON OUEST"],"Y - NORTH BUTTON":["Y - BOUTON NORD"]},es:{"720P BACKBUFFER":["BÚFER 720P"],"A - SOUTH BUTTON":["A - BOTÓN SUR"],"ADAPTIVE AUDIO BUFFER":["BÚFER DE AUDIO ADAPTATIVo"],"ANIMATIONS":["ANIMACIONES"],"ASPECT RATIO":["RELACIÓN DE ASPECTO"],"AUDIO GAIN":["GANANCIA DE AUDIO"],"B - EAST BUTTON":["B - BOTÓN ESTE"],"BACK BUTTON":["BOTÓN ATRÁS"],"BACKUP SETTINGS":["COPIA DE SEGURIDAD"],"BUILD LOGS":["REGISTROS DE COMPILACIÓN"],"BUTTON PROMPT OVERRIDE":["ANULACIÓN DE AVISOS"],"BUTTON PROMPTS":["AVISOS DE BOTONES"],"CHANGE GAME FOLDER":["CAMBIAR CARPETA DEL JUEGO"],"CHECK UPDATE":["BUSCAR ACTUALIZACIÓN"],"CHECKPOINT SWEEP":["BARRIDO DE PUNTOS DE CONTROL"],"CONTINUOUS PHYSICS":["FÍSICA CONTINUA"],"CONTROL PRESET":["PREAJUSTE DE CONTROLES"],"CPU TEXTURE MIPS":["MIPS DE TEXTURA CPU"],"CUSTOM WIDTH × HEIGHT":["ANCHO × ALTO PERSONALIZADO"],"D-PAD DOWN":["D-PAD ABAJO"],"D-PAD LEFT":["D-PAD IZQUIERDA"],"D-PAD RIGHT":["D-PAD DERECHA"],"D-PAD UP":["D-PAD ARRIBA"],"DEPTH OF FIELD":["PROFUNDIDAD DE CAMPO"],"DISPLAY GAMMA":["GAMMA DE PANTALLA"],"DISPLAY GAMMA LUT":["TABLA GAMMA DE PANTALLA"],"DISPLAY MODE":["MODO DE PANTALLA"],"DT MAX":["DT MÁX"],"FAST CAR SHADOWS (cvar)":["SOMBRAS DE COCHE RÁPIDAS"],"FLOAT CLOCK":["RELOJ FLOTANTE"],"FPS LIMIT":["LÍMITE FPS"],"FULLSCREEN BLUR":["DESENFOQUE A PANTALLA COMPLETA"],"GLOW SPEED":["VELOCIDAD DEL BRILLO"],"GRAPHICS PRESET":["PREAJUSTE GRÁFICO"],"HARDWARE OCCLUSION CULLING":["CULLING DE OCLUSIÓN POR HARDWARE"],"HDR10":["HDR10"],"HDR10 OUTPUT":["SALIDA HDR10"],"HIDE CURSOR":["OCULTAR CURSOR"],"HUD SCALE":["ESCALA HUD"],"IN-GAME SETTINGS MENU":["MENÚ DE AJUSTES EN JUEGO"],"INTRO VIDEOS":["VÍDEOS DE INTRO"],"LANGUAGE":["IDIOMA"],"LB - LEFT SHOULDER":["LB - HOMBRO IZQUIERDO"],"LEFT DEADZONE":["ZONA MUERTA IZQUIERDA"],"LEFT STICK LEFT":["STICK IZQUIERDO - IZQUIERDA"],"LEFT STICK RIGHT":["STICK IZQUIERDO - DERECHA"],"LOCAL SIGN-IN SLOTS":["ESPACIOS DE INICIO LOCAL"],"LOG KEYMAP":["REGISTRO DE TECLAS"],"LS - LEFT STICK CLICK":["LS - CLIC STICK IZQUIERDO"],"LT - LEFT TRIGGER":["LT - GATILLO IZQUIERDO"],"LT - LEFT TRIGGER (AXIS)":["LT - GATILLO IZQUIERDO (EJE)"],"MORE MCLA.EXE OPTS":["MÁS OPCIONES MCLA.EXE"],"MOTION BLUR":["DESENFOQUE DE MOVIMIENTO"],"MSAA LINE GUARD":["PROTECCIÓN DE LÍNEAS MSAA"],"MULTI-THREADED DRAW PREP":["PREPARACIÓN DE DIBUJO MULTIHILO"],"OPEN GAME FOLDER":["ABRIR CARPETA DEL JUEGO"],"PACE AT SWAP":["RITMO EN EL INTERCAMBIO"],"PAD LATCH (ms)":["BLOQUEO MANDO (ms)"],"PANEL BLUR":["DESENFOQUE DEL PANEL"],"PARALLEL DRAW RECORDING":["GRABACIÓN DE DIBUJO PARALELA"],"PATCH GROUPS":["GRUPOS DE PARCHE"],"PLAY":["JUGAR"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLIFOS PLAYSTATION (ANULACIÓN)"],"POLL SPIN (us)":["ESPERA ACTIVA (us)"],"POLL TAIL (us)":["COLA DE ESPERA (us)"],"POLL WAIT":["ESPERA POLL"],"PREPARE SHADERS":["PREPARAR SHADERS"],"PROFILE NAME":["NOMBRE DEL PERFIL"],"PUMP SLEEP MAX (ms)":["SUEÑO MÁXIMO BOMBA (ms)"],"PUMP WAKE ON DEMAND":["DESPERTAR BOMBA A DEMANDA"],"PUMP WAKE PAUSE (s)":["PAUSA DESPERTAR BOMBA (s)"],"QUIT":["SALIR"],"RACE SHADOWS (cvar)":["SOMBRAS DE CARRERA"],"RB - RIGHT SHOULDER":["RB - HOMBRO DERECHO"],"REBUILD FROM ISO":["RECONSTRUIR DESDE ISO"],"RENDER SCALE":["ESCALA DE RENDER"],"RENDERER":["RENDERIZADOR"],"RESET KEYMAP":["RESTABLECER TECLAS"],"RESOLVED TEXTURE MIPS":["MIPS DE TEXTURA RESUELTAS"],"RESTORE SETTINGS":["RESTAURAR AJUSTES"],"RIGHT DEADZONE":["ZONA MUERTA DERECHA"],"RIGHT STICK DOWN":["STICK DERECHO - ABAJO"],"RIGHT STICK LEFT":["STICK DERECHO - IZQUIERDA"],"RIGHT STICK RIGHT":["STICK DERECHO - DERECHA"],"RIGHT STICK UP":["STICK DERECHO - ARRIBA"],"RS - RIGHT STICK CLICK":["RS - CLIC STICK DERECHO"],"RT - RIGHT TRIGGER":["RT - GATILLO DERECHO"],"RT - RIGHT TRIGGER (AXIS)":["RT - GATILLO DERECHO (EJE)"],"SOURCE FOLDER":["CARPETA ORIGEN"],"START BUTTON":["BOTÓN START"],"SWAP UNLOCK":["DESBLOQUEO DE INTERCAMBIO"],"TEXT SIZE":["TAMAÑO DEL TEXTO"],"TWO-STAGE RENDERING":["RENDERIZADO EN DOS ETAPAS"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRACIÓN"],"WINDOW DRAG":["ARRastrar VENTANA"],"WINDOW RESOLUTION":["RESOLUCIÓN DE VENTANA"],"X - WEST BUTTON":["X - BOTÓN OESTE"],"Y - NORTH BUTTON":["Y - BOTÓN NORTE"]},de:{"720P BACKBUFFER":["720P-PUFFER"],"A - SOUTH BUTTON":["A - SÜDTASTE"],"ADAPTIVE AUDIO BUFFER":["ADAPTIVER AUDIO-PUFFER"],"ANIMATIONS":["ANIMATIONEN"],"ASPECT RATIO":["SEITENVERHÄLTNIS"],"AUDIO GAIN":["AUDIO-VERSTÄRKUNG"],"B - EAST BUTTON":["B - OSTTASTE"],"BACK BUTTON":["ZURÜCKTASTE"],"BACKUP SETTINGS":["SICHERUNG"],"BUILD LOGS":["BUILD-LOGS"],"BUTTON PROMPT OVERRIDE":["TASTENHINWEIS-ÜBERSTEUERUNG"],"BUTTON PROMPTS":["TASTENSYMBOLE"],"CHANGE GAME FOLDER":["SPIELORDNER ÄNDERN"],"CHECK UPDATE":["UPDATE PRÜFEN"],"CHECKPOINT SWEEP":["CHECKPOINT-SWEEP"],"CONTINUOUS PHYSICS":["KONTINUIERLICHE PHYSIK"],"CONTROL PRESET":["STEUERUNGSPRESET"],"CPU TEXTURE MIPS":["CPU-TEXTUR-MIPS"],"CUSTOM WIDTH × HEIGHT":["EIGENE BREITE × HÖHE"],"D-PAD DOWN":["D-PAD RUNTER"],"D-PAD LEFT":["D-PAD LINKS"],"D-PAD RIGHT":["D-PAD RECHTS"],"D-PAD UP":["D-PAD HOCH"],"DEPTH OF FIELD":["TIEFENSCHÄRFE"],"DISPLAY GAMMA":["ANZEIGE-GAMMA"],"DISPLAY GAMMA LUT":["ANZEIGE-GAMMA-LUT"],"DISPLAY MODE":["ANZEIGEMODUS"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["SCHNELLE AUTO-SCHATTEN"],"FLOAT CLOCK":["FLOATING CLOCK"],"FPS LIMIT":["FPS-LIMIT"],"FULLSCREEN BLUR":["VOLLBILD-UNSCHÄRFE"],"GLOW SPEED":["GLÜH-GESCHWINDIGKEIT"],"GRAPHICS PRESET":["GRAFIK-PRESET"],"HARDWARE OCCLUSION CULLING":["HW-OCCLUSION-CULLING"],"HDR10":["HDR10"],"HDR10 OUTPUT":["HDR10-AUSGABE"],"HIDE CURSOR":["CURSOR VERBERGEN"],"HUD SCALE":["HUD-SKALIERUNG"],"IN-GAME SETTINGS MENU":["EINSTELLUNGSMENÜ IM SPIEL"],"INTRO VIDEOS":["INTRO-VIDEOS"],"LANGUAGE":["SPRACHE"],"LB - LEFT SHOULDER":["LB - LINKE SCHULTER"],"LEFT DEADZONE":["LINKER TOTBEREICH"],"LEFT STICK LEFT":["LINKER STICK - LINKS"],"LEFT STICK RIGHT":["LINKER STICK - RECHTS"],"LOCAL SIGN-IN SLOTS":["LOKALE ANMELDESPLÄTZE"],"LOG KEYMAP":["TASTENBELEGUNG PROTOKOLL"],"LS - LEFT STICK CLICK":["LS - LINKER STICK KLICK"],"LT - LEFT TRIGGER":["LT - LINKER TRIGGER"],"LT - LEFT TRIGGER (AXIS)":["LT - LINKER TRIGGER (ACHSE)"],"MORE MCLA.EXE OPTS":["WEITERE MCLA.EXE-OPTIONEN"],"MOTION BLUR":["BEWEGUNGSUNSCHÄRFE"],"MSAA LINE GUARD":["MSAA-LINIENSCHUTZ"],"MULTI-THREADED DRAW PREP":["MULTI-THREAD DRAW-VORBEREITUNG"],"OPEN GAME FOLDER":["SPIELORDNER ÖFFNEN"],"PACE AT SWAP":["TAKT BEIM SWAP"],"PAD LATCH (ms)":["PAD-LATCH (ms)"],"PANEL BLUR":["PANEL-UNSCHÄRFE"],"PARALLEL DRAW RECORDING":["PARALLELE DRAW-AUFZEICHNUNG"],"PATCH GROUPS":["PATCH-GRUPPEN"],"PLAY":["SPIELEN"],"PLAYSTATION GLYPHS (OVERRIDE)":["PLAYSTATION-GLYPHEN (ÜBERSTEUERUNG)"],"POLL SPIN (us)":["POLL-SPIN (us)"],"POLL TAIL (us)":["POLL-TAIL (us)"],"POLL WAIT":["POLL-WAIT"],"PREPARE SHADERS":["SHADERS VORBEREITEN"],"PROFILE NAME":["PROFILNAME"],"PUMP SLEEP MAX (ms)":["PUMP-SLEEP MAX (ms)"],"PUMP WAKE ON DEMAND":["PUMP-WAKE NACH BEDARF"],"PUMP WAKE PAUSE (s)":["PUMP-WAKE-PAUSE (s)"],"QUIT":["BEENDEN"],"RACE SHADOWS (cvar)":["RENNSCHATTEN"],"RB - RIGHT SHOULDER":["RB - RECHTE SCHULTER"],"REBUILD FROM ISO":["AUS ISO NEU BAUEN"],"RENDER SCALE":["RENDER-SKALIERUNG"],"RENDERER":["RENDERER"],"RESET KEYMAP":["TASTENBELEGUNG ZURÜCKSETZEN"],"RESOLVED TEXTURE MIPS":["AUFGELÖSTE TEXTUR-MIPS"],"RESTORE SETTINGS":["EINSTELLUNGEN WIEDERHERSTELLEN"],"RIGHT DEADZONE":["RECHTER TOTBEREICH"],"RIGHT STICK DOWN":["RECHTER STICK - RUNTER"],"RIGHT STICK LEFT":["RECHTER STICK - LINKS"],"RIGHT STICK RIGHT":["RECHTER STICK - RECHTS"],"RIGHT STICK UP":["RECHTER STICK - HOCH"],"RS - RIGHT STICK CLICK":["RS - RECHTER STICK KLICK"],"RT - RIGHT TRIGGER":["RT - RECHTER TRIGGER"],"RT - RIGHT TRIGGER (AXIS)":["RT - RECHTER TRIGGER (ACHSE)"],"SOURCE FOLDER":["QUELLORDNER"],"START BUTTON":["START-TASTE"],"SWAP UNLOCK":["SWAP-FREIGABE"],"TEXT SIZE":["TEXTRÖSSE"],"TWO-STAGE RENDERING":["ZWEISTUFIGES RENDERING"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRATION"],"WINDOW DRAG":["FENSTER ZIEHEN"],"WINDOW RESOLUTION":["FENSTERAUFLÖSUNG"],"X - WEST BUTTON":["X - WESTTASTE"],"Y - NORTH BUTTON":["Y - NORTASTE"]},it:{"720P BACKBUFFER":["BUFFER 720P"],"A - SOUTH BUTTON":["A - PULSANT SUD"],"ADAPTIVE AUDIO BUFFER":["BUFFER AUDIO ADATTIVO"],"ANIMATIONS":["ANIMAZIONI"],"ASPECT RATIO":["ASPECT RATIO"],"AUDIO GAIN":["GUADAGNO AUDIO"],"B - EAST BUTTON":["B - PULSANTE EST"],"BACK BUTTON":["PULSANTE INDIETRO"],"BACKUP SETTINGS":["BACKUP IMPOSTAZIONI"],"BUILD LOGS":["LOG DI BUILD"],"BUTTON PROMPT OVERRIDE":["OVERRIDE PROMPT"],"BUTTON PROMPTS":["ICONE PULSANTI"],"CHANGE GAME FOLDER":["CAMBIA CARTELLA GIOCO"],"CHECK UPDATE":["CONTROLLA AGGIORNAMENTI"],"CHECKPOINT SWEEP":["SWEEP CHECKPOINT"],"CONTINUOUS PHYSICS":["FISICA CONTINUA"],"CONTROL PRESET":["PRESET CONTROLLI"],"CPU TEXTURE MIPS":["MIP TEXTURE CPU"],"CUSTOM WIDTH × HEIGHT":["LARGHEZZA × ALTEZZA CUSTOM"],"D-PAD DOWN":["D-PAD GIÙ"],"D-PAD LEFT":["D-PAD SINISTRA"],"D-PAD RIGHT":["D-PAD DESTRA"],"D-PAD UP":["D-PAD SU"],"DEPTH OF FIELD":["PROFONDITÀ DI CAMPO"],"DISPLAY GAMMA":["GAMMA DISPLAY"],"DISPLAY GAMMA LUT":["LUT GAMMA DISPLAY"],"DISPLAY MODE":["MODALITÀ DISPLAY"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["OMBRE AUTO VELOCI"],"FLOAT CLOCK":["OROLOGIO FLUTTUANTE"],"FPS LIMIT":["LIMITE FPS"],"FULLSCREEN BLUR":["BLUR A SCHERMO INTERO"],"GLOW SPEED":["VELOCITÀ BAGLIORE"],"GRAPHICS PRESET":["PRESET GRAFICA"],"HARDWARE OCCLUSION CULLING":["CULLING OCCLUSIONE HW"],"HDR10":["HDR10"],"HDR10 OUTPUT":["USCITA HDR10"],"HIDE CURSOR":["NASCONDI CURSORE"],"HUD SCALE":["SCALA HUD"],"IN-GAME SETTINGS MENU":["MENU IMPOSTAZIONI IN GIOCO"],"INTRO VIDEOS":["VIDEO INTRO"],"LANGUAGE":["LINGUA"],"LB - LEFT SHOULDER":["LB - SPALLA SINISTRA"],"LEFT DEADZONE":["ZONA MORTA SINISTRA"],"LEFT STICK LEFT":["STICK SINISTRO - SINISTRA"],"LEFT STICK RIGHT":["STICK SINISTRO - DESTRA"],"LOCAL SIGN-IN SLOTS":["SLOT ACCESSO LOCALE"],"LOG KEYMAP":["LOG TASTI"],"LS - LEFT STICK CLICK":["LS - CLICK STICK SINISTRO"],"LT - LEFT TRIGGER":["LT - GRILLETTO SINISTRO"],"LT - LEFT TRIGGER (AXIS)":["LT - GRILLETTO SINISTRO (ASSE)"],"MORE MCLA.EXE OPTS":["ALTRE OPZIONI MCLA.EXE"],"MOTION BLUR":["MOTION BLUR"],"MSAA LINE GUARD":["GUARDIA LINEE MSAA"],"MULTI-THREADED DRAW PREP":["PREP DRAW MULTITHREAD"],"OPEN GAME FOLDER":["APRI CARTELLA GIOCO"],"PACE AT SWAP":["RITMO ALLO SWAP"],"PAD LATCH (ms)":["BLOCCO PAD (ms)"],"PANEL BLUR":["BLUR PANNELLO"],"PARALLEL DRAW RECORDING":["REGISTRAZIONE DRAW PARALLELA"],"PATCH GROUPS":["GRUPPI PATCH"],"PLAY":["GIOCA"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLIFI PLAYSTATION (OVERRIDE)"],"POLL SPIN (us)":["POLL SPIN (us)"],"POLL TAIL (us)":["POLL TAIL (us)"],"POLL WAIT":["POLL WAIT"],"PREPARE SHADERS":["PREPARA SHADER"],"PROFILE NAME":["NOME PROFILO"],"PUMP SLEEP MAX (ms)":["SONNO MAX PUMP (ms)"],"PUMP WAKE ON DEMAND":["WAKE PUMP SU RICHIESTA"],"PUMP WAKE PAUSE (s)":["PAUSA WAKE PUMP (s)"],"QUIT":["ESCI"],"RACE SHADOWS (cvar)":["OMBRE GARA"],"RB - RIGHT SHOULDER":["RB - SPALLA DESTRA"],"REBUILD FROM ISO":["RICOSTRUISCI DA ISO"],"RENDER SCALE":["SCALA RENDER"],"RENDERER":["RENDERER"],"RESET KEYMAP":["RESETA TASTI"],"RESOLVED TEXTURE MIPS":["MIP TEXTURE RISOLTE"],"RESTORE SETTINGS":["RIPRISTINA IMPOSTAZIONI"],"RIGHT DEADZONE":["ZONA MORTA DESTRA"],"RIGHT STICK DOWN":["STICK DESTRO - GIÙ"],"RIGHT STICK LEFT":["STICK DESTRO - SINISTRA"],"RIGHT STICK RIGHT":["STICK DESTRO - DESTRA"],"RIGHT STICK UP":["STICK DESTRO - SU"],"RS - RIGHT STICK CLICK":["RS - CLICK STICK DESTRO"],"RT - RIGHT TRIGGER":["RT - GRILLETTO DESTRO"],"RT - RIGHT TRIGGER (AXIS)":["RT - GRILLETTO DESTRO (ASSE)"],"SOURCE FOLDER":["CARTELLA SORGENTE"],"START BUTTON":["PULSANTE START"],"SWAP UNLOCK":["SBLOCCO SWAP"],"TEXT SIZE":["DIMENSIONE TESTO"],"TWO-STAGE RENDERING":["RENDER A DUE FASI"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRAZIONE"],"WINDOW DRAG":["TRASCINA FINESTRA"],"WINDOW RESOLUTION":["RISOLUZIONE FINESTRA"],"X - WEST BUTTON":["X - PULSANTE OVEST"],"Y - NORTH BUTTON":["Y - PULSANTE NORD"]}};
+const MCLA_OPTION_OTHERS = {fr:{"CONTROL STYLE":["STYLE DE CONDUITE"],"ACCELERATE":["ACCÉLÉRER"],"BRAKE / REVERSE":["FREIN / MARCHE ARRIÈRE"],"STEER LEFT":["TOURNER À GAUCHE"],"STEER RIGHT":["TOURNER À DROITE"],"HANDBRAKE":["FREIN À MAIN"],"NITRO":["NITRO"],"LOOK BACK":["REGARDER DERRIÈRE"],"CAMERA VIEW":["VUE CAMÉRA"],"CAMERA LEFT":["CAMÉRA GAUCHE"],"CAMERA RIGHT":["CAMÉRA DROITE"],"HORN":["KLAXON"],"720P BACKBUFFER":["TAMPON 720P"],"A - SOUTH BUTTON":["A - BOUTON SUD"],"ADAPTIVE AUDIO BUFFER":["TAMPON AUDIO ADAPTATIF"],"ANIMATIONS":["ANIMATIONS"],"ASPECT RATIO":["FORMAT"],"AUDIO GAIN":["GAIN AUDIO"],"B - EAST BUTTON":["B - BOUTON EST"],"BACK BUTTON":["BOUTON RETOUR"],"BACKUP SETTINGS":["SAUVEGARDER"],"BUILD LOGS":["JOURNAUX DE BUILD"],"BUTTON PROMPT OVERRIDE":["FORÇAGE DES BOUTONS"],"BUTTON PROMPTS":["ICÔNES DE BOUTONS"],"CHANGE GAME FOLDER":["CHANGER DOSSIER DU JEU"],"CHECK UPDATE":["VÉRIFIER MISE À JOUR"],"CHECKPOINT SWEEP":["BALAYAGE DES CHECKPOINTS"],"CONTINUOUS PHYSICS":["PHYSIQUE CONTINUE"],"CONTROL PRESET":["PRÉRÉGLAGE CONTRÔLES"],"CPU TEXTURE MIPS":["MIPS TEXTURE CPU"],"CUSTOM WIDTH × HEIGHT":["LARGEUR × HAUTEUR PERSONNALISÉE"],"D-PAD DOWN":["D-PAD BAS"],"D-PAD LEFT":["D-PAD GAUCHE"],"D-PAD RIGHT":["D-PAD DROITE"],"D-PAD UP":["D-PAD HAUT"],"DEPTH OF FIELD":["PROFONDEUR DE CHAMP"],"DISPLAY GAMMA":["GAMMA D'AFFICHAGE"],"DISPLAY GAMMA LUT":["TABLE GAMMA AFFICHAGE"],"DISPLAY MODE":["MODE D'AFFICHAGE"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["OMBRES VOITURE RAPIDES"],"FLOAT CLOCK":["HORLOGE FLOTTANTE"],"FPS LIMIT":["LIMITE FPS"],"FULLSCREEN BLUR":["FLOU PLEIN ÉCRAN"],"GLOW SPEED":["VITESSE DE LUEUR"],"GRAPHICS PRESET":["PRÉRÉGLAGE GRAPHIQUES"],"HARDWARE OCCLUSION CULLING":["ELIMINATION OCCLUSION MATÉRIEL"],"HDR10":["HDR10"],"HDR10 OUTPUT":["SORTIE HDR10"],"HIDE CURSOR":["MASQUER CURSEUR"],"HUD SCALE":["ÉCHELLE HUD"],"IN-GAME SETTINGS MENU":["MENU RÉGLAGES EN JEU"],"INTRO VIDEOS":["VIDÉOS D'INTRO"],"LANGUAGE":["LANGUE"],"LB - LEFT SHOULDER":["LB - ÉPAULE GAUCHE"],"LEFT DEADZONE":["ZONE MORTE GAUCHE"],"LEFT STICK LEFT":["STICK GAUCHE - GAUCHE"],"LEFT STICK RIGHT":["STICK GAUCHE - DROITE"],"LOCAL SIGN-IN SLOTS":["EMPLACEMENTS CONNEXION LOCALE"],"LOG KEYMAP":["JOURNAL DES TOUCHES"],"LS - LEFT STICK CLICK":["LS - CLIC STICK GAUCHE"],"LT - LEFT TRIGGER":["LT - GÂCHETTE GAUCHE"],"LT - LEFT TRIGGER (AXIS)":["LT - GÂCHETTE GAUCHE (AXE)"],"MORE MCLA.EXE OPTS":["PLUS D'OPTIONS MCLA.EXE"],"MOTION BLUR":["FLOU DE MOUVEMENT"],"MSAA LINE GUARD":["PROTECTION LIGNES MSAA"],"MULTI-THREADED DRAW PREP":["PRÉPARATION DESSIN MULTI-THREAD"],"OPEN GAME FOLDER":["OUVRIR DOSSIER DU JEU"],"PACE AT SWAP":["RYTHME AU SWAP"],"PAD LATCH (ms)":["VERROU MANETTE (ms)"],"PANEL BLUR":["FLOU DU PANNEAU"],"PARALLEL DRAW RECORDING":["ENREGISTREMENT DESSIN PARALLÈLE"],"PATCH GROUPS":["GROUPES DE PATCH"],"PLAY":["JOUER"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLYPHES PLAYSTATION (FORÇAGE)"],"POLL SPIN (us)":["ATTENTE ACTIVE (us)"],"POLL TAIL (us)":["QUEUE D'ATTENTE (us)"],"POLL WAIT":["ATTENTE POLL"],"PREPARE SHADERS":["PRÉPARER LES SHADERS"],"PRECACHE PIPELINES":["PRÉCACHE DES PIPELINES"],"PROFILE NAME":["NOM DU PROFIL"],"PUMP SLEEP MAX (ms)":["SOMMEIL MAX POMPE (ms)"],"PUMP WAKE ON DEMAND":["RÉVEIL POMPE À LA DEMANDE"],"PUMP WAKE PAUSE (s)":["PAUSE RÉVEIL POMPE (s)"],"QUIT":["QUITTER"],"RACE SHADOWS (cvar)":["OMBRES DE COURSE"],"RB - RIGHT SHOULDER":["RB - ÉPAULE DROITE"],"REBUILD FROM ISO":["RECONSTRUIRE DEPUIS ISO"],"RENDER SCALE":["ÉCHELLE DE RENDU"],"RENDERER":["MOTEUR DE RENDU"],"RESET KEYMAP":["RÉINITIALISER LES TOUCHES"],"RESOLVED TEXTURE MIPS":["MIPS TEXTURE RÉSOLUES"],"RESTORE SETTINGS":["RESTAURER LES RÉGLAGES"],"RIGHT DEADZONE":["ZONE MORTE DROITE"],"RIGHT STICK DOWN":["STICK DROIT - BAS"],"RIGHT STICK LEFT":["STICK DROIT - GAUCHE"],"RIGHT STICK RIGHT":["STICK DROIT - DROITE"],"RIGHT STICK UP":["STICK DROIT - HAUT"],"RS - RIGHT STICK CLICK":["RS - CLIC STICK DROIT"],"RT - RIGHT TRIGGER":["RT - GÂCHETTE DROITE"],"RT - RIGHT TRIGGER (AXIS)":["RT - GÂCHETTE DROITE (AXE)"],"SOURCE FOLDER":["DOSSIER SOURCE"],"START BUTTON":["BOUTON START"],"SWAP UNLOCK":["DÉVERROUILLAGE SWAP"],"TEXT SIZE":["TAILLE DU TEXTE"],"TWO-STAGE RENDERING":["RENDU EN DEUX ÉTAPES"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRATION"],"WINDOW DRAG":["DÉPLACEMENT FENÊTRE"],"WINDOW RESOLUTION":["RÉSOLUTION FENÊTRE"],"X - WEST BUTTON":["X - BOUTON OUEST"],"Y - NORTH BUTTON":["Y - BOUTON NORD"]},es:{"CONTROL STYLE":["ESTILO DE CONDUCCIÓN"],"ACCELERATE":["ACELERAR"],"BRAKE / REVERSE":["FRENO / MARCHA ATRÁS"],"STEER LEFT":["GIRAR A LA IZQUIERDA"],"STEER RIGHT":["GIRAR A LA DERECHA"],"HANDBRAKE":["FRENO DE MANO"],"NITRO":["NITRO"],"LOOK BACK":["MIRAR ATRÁS"],"CAMERA VIEW":["VISTA DE CÁMARA"],"CAMERA LEFT":["CÁMARA IZQUIERDA"],"CAMERA RIGHT":["CÁMARA DERECHA"],"HORN":["CLAXON"],"720P BACKBUFFER":["BÚFER 720P"],"A - SOUTH BUTTON":["A - BOTÓN SUR"],"ADAPTIVE AUDIO BUFFER":["BÚFER DE AUDIO ADAPTATIVo"],"ANIMATIONS":["ANIMACIONES"],"ASPECT RATIO":["RELACIÓN DE ASPECTO"],"AUDIO GAIN":["GANANCIA DE AUDIO"],"B - EAST BUTTON":["B - BOTÓN ESTE"],"BACK BUTTON":["BOTÓN ATRÁS"],"BACKUP SETTINGS":["COPIA DE SEGURIDAD"],"BUILD LOGS":["REGISTROS DE COMPILACIÓN"],"BUTTON PROMPT OVERRIDE":["ANULACIÓN DE AVISOS"],"BUTTON PROMPTS":["AVISOS DE BOTONES"],"CHANGE GAME FOLDER":["CAMBIAR CARPETA DEL JUEGO"],"CHECK UPDATE":["BUSCAR ACTUALIZACIÓN"],"CHECKPOINT SWEEP":["BARRIDO DE PUNTOS DE CONTROL"],"CONTINUOUS PHYSICS":["FÍSICA CONTINUA"],"CONTROL PRESET":["PREAJUSTE DE CONTROLES"],"CPU TEXTURE MIPS":["MIPS DE TEXTURA CPU"],"CUSTOM WIDTH × HEIGHT":["ANCHO × ALTO PERSONALIZADO"],"D-PAD DOWN":["D-PAD ABAJO"],"D-PAD LEFT":["D-PAD IZQUIERDA"],"D-PAD RIGHT":["D-PAD DERECHA"],"D-PAD UP":["D-PAD ARRIBA"],"DEPTH OF FIELD":["PROFUNDIDAD DE CAMPO"],"DISPLAY GAMMA":["GAMMA DE PANTALLA"],"DISPLAY GAMMA LUT":["TABLA GAMMA DE PANTALLA"],"DISPLAY MODE":["MODO DE PANTALLA"],"DT MAX":["DT MÁX"],"FAST CAR SHADOWS (cvar)":["SOMBRAS DE COCHE RÁPIDAS"],"FLOAT CLOCK":["RELOJ FLOTANTE"],"FPS LIMIT":["LÍMITE FPS"],"FULLSCREEN BLUR":["DESENFOQUE A PANTALLA COMPLETA"],"GLOW SPEED":["VELOCIDAD DEL BRILLO"],"GRAPHICS PRESET":["PREAJUSTE GRÁFICO"],"HARDWARE OCCLUSION CULLING":["CULLING DE OCLUSIÓN POR HARDWARE"],"HDR10":["HDR10"],"HDR10 OUTPUT":["SALIDA HDR10"],"HIDE CURSOR":["OCULTAR CURSOR"],"HUD SCALE":["ESCALA HUD"],"IN-GAME SETTINGS MENU":["MENÚ DE AJUSTES EN JUEGO"],"INTRO VIDEOS":["VÍDEOS DE INTRO"],"LANGUAGE":["IDIOMA"],"LB - LEFT SHOULDER":["LB - HOMBRO IZQUIERDO"],"LEFT DEADZONE":["ZONA MUERTA IZQUIERDA"],"LEFT STICK LEFT":["STICK IZQUIERDO - IZQUIERDA"],"LEFT STICK RIGHT":["STICK IZQUIERDO - DERECHA"],"LOCAL SIGN-IN SLOTS":["ESPACIOS DE INICIO LOCAL"],"LOG KEYMAP":["REGISTRO DE TECLAS"],"LS - LEFT STICK CLICK":["LS - CLIC STICK IZQUIERDO"],"LT - LEFT TRIGGER":["LT - GATILLO IZQUIERDO"],"LT - LEFT TRIGGER (AXIS)":["LT - GATILLO IZQUIERDO (EJE)"],"MORE MCLA.EXE OPTS":["MÁS OPCIONES MCLA.EXE"],"MOTION BLUR":["DESENFOQUE DE MOVIMIENTO"],"MSAA LINE GUARD":["PROTECCIÓN DE LÍNEAS MSAA"],"MULTI-THREADED DRAW PREP":["PREPARACIÓN DE DIBUJO MULTIHILO"],"OPEN GAME FOLDER":["ABRIR CARPETA DEL JUEGO"],"PACE AT SWAP":["RITMO EN EL INTERCAMBIO"],"PAD LATCH (ms)":["BLOQUEO MANDO (ms)"],"PANEL BLUR":["DESENFOQUE DEL PANEL"],"PARALLEL DRAW RECORDING":["GRABACIÓN DE DIBUJO PARALELA"],"PATCH GROUPS":["GRUPOS DE PARCHE"],"PLAY":["JUGAR"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLIFOS PLAYSTATION (ANULACIÓN)"],"POLL SPIN (us)":["ESPERA ACTIVA (us)"],"POLL TAIL (us)":["COLA DE ESPERA (us)"],"POLL WAIT":["ESPERA POLL"],"PREPARE SHADERS":["PREPARAR SHADERS"],"PRECACHE PIPELINES":["PRECARGA DE PIPELINES"],"PROFILE NAME":["NOMBRE DEL PERFIL"],"PUMP SLEEP MAX (ms)":["SUEÑO MÁXIMO BOMBA (ms)"],"PUMP WAKE ON DEMAND":["DESPERTAR BOMBA A DEMANDA"],"PUMP WAKE PAUSE (s)":["PAUSA DESPERTAR BOMBA (s)"],"QUIT":["SALIR"],"RACE SHADOWS (cvar)":["SOMBRAS DE CARRERA"],"RB - RIGHT SHOULDER":["RB - HOMBRO DERECHO"],"REBUILD FROM ISO":["RECONSTRUIR DESDE ISO"],"RENDER SCALE":["ESCALA DE RENDER"],"RENDERER":["RENDERIZADOR"],"RESET KEYMAP":["RESTABLECER TECLAS"],"RESOLVED TEXTURE MIPS":["MIPS DE TEXTURA RESUELTAS"],"RESTORE SETTINGS":["RESTAURAR AJUSTES"],"RIGHT DEADZONE":["ZONA MUERTA DERECHA"],"RIGHT STICK DOWN":["STICK DERECHO - ABAJO"],"RIGHT STICK LEFT":["STICK DERECHO - IZQUIERDA"],"RIGHT STICK RIGHT":["STICK DERECHO - DERECHA"],"RIGHT STICK UP":["STICK DERECHO - ARRIBA"],"RS - RIGHT STICK CLICK":["RS - CLIC STICK DERECHO"],"RT - RIGHT TRIGGER":["RT - GATILLO DERECHO"],"RT - RIGHT TRIGGER (AXIS)":["RT - GATILLO DERECHO (EJE)"],"SOURCE FOLDER":["CARPETA ORIGEN"],"START BUTTON":["BOTÓN START"],"SWAP UNLOCK":["DESBLOQUEO DE INTERCAMBIO"],"TEXT SIZE":["TAMAÑO DEL TEXTO"],"TWO-STAGE RENDERING":["RENDERIZADO EN DOS ETAPAS"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRACIÓN"],"WINDOW DRAG":["ARRastrar VENTANA"],"WINDOW RESOLUTION":["RESOLUCIÓN DE VENTANA"],"X - WEST BUTTON":["X - BOTÓN OESTE"],"Y - NORTH BUTTON":["Y - BOTÓN NORTE"]},de:{"CONTROL STYLE":["STEUERUNGSSTIL"],"ACCELERATE":["BESCHLEUNIGEN"],"BRAKE / REVERSE":["BREMSE / RÜCKWÄRTS"],"STEER LEFT":["LINKS LENKEN"],"STEER RIGHT":["RECHTS LENKEN"],"HANDBRAKE":["HANDBREMSE"],"NITRO":["NITRO"],"LOOK BACK":["ZURÜCKSCHAUEN"],"CAMERA VIEW":["KAMERAANSICHT"],"CAMERA LEFT":["KAMERA LINKS"],"CAMERA RIGHT":["KAMERA RECHTS"],"HORN":["HUPE"],"720P BACKBUFFER":["720P-PUFFER"],"A - SOUTH BUTTON":["A - SÜDTASTE"],"ADAPTIVE AUDIO BUFFER":["ADAPTIVER AUDIO-PUFFER"],"ANIMATIONS":["ANIMATIONEN"],"ASPECT RATIO":["SEITENVERHÄLTNIS"],"AUDIO GAIN":["AUDIO-VERSTÄRKUNG"],"B - EAST BUTTON":["B - OSTTASTE"],"BACK BUTTON":["ZURÜCKTASTE"],"BACKUP SETTINGS":["SICHERUNG"],"BUILD LOGS":["BUILD-LOGS"],"BUTTON PROMPT OVERRIDE":["TASTENHINWEIS-ÜBERSTEUERUNG"],"BUTTON PROMPTS":["TASTENSYMBOLE"],"CHANGE GAME FOLDER":["SPIELORDNER ÄNDERN"],"CHECK UPDATE":["UPDATE PRÜFEN"],"CHECKPOINT SWEEP":["CHECKPOINT-SWEEP"],"CONTINUOUS PHYSICS":["KONTINUIERLICHE PHYSIK"],"CONTROL PRESET":["STEUERUNGSPRESET"],"CPU TEXTURE MIPS":["CPU-TEXTUR-MIPS"],"CUSTOM WIDTH × HEIGHT":["EIGENE BREITE × HÖHE"],"D-PAD DOWN":["D-PAD RUNTER"],"D-PAD LEFT":["D-PAD LINKS"],"D-PAD RIGHT":["D-PAD RECHTS"],"D-PAD UP":["D-PAD HOCH"],"DEPTH OF FIELD":["TIEFENSCHÄRFE"],"DISPLAY GAMMA":["ANZEIGE-GAMMA"],"DISPLAY GAMMA LUT":["ANZEIGE-GAMMA-LUT"],"DISPLAY MODE":["ANZEIGEMODUS"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["SCHNELLE AUTO-SCHATTEN"],"FLOAT CLOCK":["FLOATING CLOCK"],"FPS LIMIT":["FPS-LIMIT"],"FULLSCREEN BLUR":["VOLLBILD-UNSCHÄRFE"],"GLOW SPEED":["GLÜH-GESCHWINDIGKEIT"],"GRAPHICS PRESET":["GRAFIK-PRESET"],"HARDWARE OCCLUSION CULLING":["HW-OCCLUSION-CULLING"],"HDR10":["HDR10"],"HDR10 OUTPUT":["HDR10-AUSGABE"],"HIDE CURSOR":["CURSOR VERBERGEN"],"HUD SCALE":["HUD-SKALIERUNG"],"IN-GAME SETTINGS MENU":["EINSTELLUNGSMENÜ IM SPIEL"],"INTRO VIDEOS":["INTRO-VIDEOS"],"LANGUAGE":["SPRACHE"],"LB - LEFT SHOULDER":["LB - LINKE SCHULTER"],"LEFT DEADZONE":["LINKER TOTBEREICH"],"LEFT STICK LEFT":["LINKER STICK - LINKS"],"LEFT STICK RIGHT":["LINKER STICK - RECHTS"],"LOCAL SIGN-IN SLOTS":["LOKALE ANMELDESPLÄTZE"],"LOG KEYMAP":["TASTENBELEGUNG PROTOKOLL"],"LS - LEFT STICK CLICK":["LS - LINKER STICK KLICK"],"LT - LEFT TRIGGER":["LT - LINKER TRIGGER"],"LT - LEFT TRIGGER (AXIS)":["LT - LINKER TRIGGER (ACHSE)"],"MORE MCLA.EXE OPTS":["WEITERE MCLA.EXE-OPTIONEN"],"MOTION BLUR":["BEWEGUNGSUNSCHÄRFE"],"MSAA LINE GUARD":["MSAA-LINIENSCHUTZ"],"MULTI-THREADED DRAW PREP":["MULTI-THREAD DRAW-VORBEREITUNG"],"OPEN GAME FOLDER":["SPIELORDNER ÖFFNEN"],"PACE AT SWAP":["TAKT BEIM SWAP"],"PAD LATCH (ms)":["PAD-LATCH (ms)"],"PANEL BLUR":["PANEL-UNSCHÄRFE"],"PARALLEL DRAW RECORDING":["PARALLELE DRAW-AUFZEICHNUNG"],"PATCH GROUPS":["PATCH-GRUPPEN"],"PLAY":["SPIELEN"],"PLAYSTATION GLYPHS (OVERRIDE)":["PLAYSTATION-GLYPHEN (ÜBERSTEUERUNG)"],"POLL SPIN (us)":["POLL-SPIN (us)"],"POLL TAIL (us)":["POLL-TAIL (us)"],"POLL WAIT":["POLL-WAIT"],"PREPARE SHADERS":["SHADERS VORBEREITEN"],"PRECACHE PIPELINES":["PIPELINE-CACHE"],"PROFILE NAME":["PROFILNAME"],"PUMP SLEEP MAX (ms)":["PUMP-SLEEP MAX (ms)"],"PUMP WAKE ON DEMAND":["PUMP-WAKE NACH BEDARF"],"PUMP WAKE PAUSE (s)":["PUMP-WAKE-PAUSE (s)"],"QUIT":["BEENDEN"],"RACE SHADOWS (cvar)":["RENNSCHATTEN"],"RB - RIGHT SHOULDER":["RB - RECHTE SCHULTER"],"REBUILD FROM ISO":["AUS ISO NEU BAUEN"],"RENDER SCALE":["RENDER-SKALIERUNG"],"RENDERER":["RENDERER"],"RESET KEYMAP":["TASTENBELEGUNG ZURÜCKSETZEN"],"RESOLVED TEXTURE MIPS":["AUFGELÖSTE TEXTUR-MIPS"],"RESTORE SETTINGS":["EINSTELLUNGEN WIEDERHERSTELLEN"],"RIGHT DEADZONE":["RECHTER TOTBEREICH"],"RIGHT STICK DOWN":["RECHTER STICK - RUNTER"],"RIGHT STICK LEFT":["RECHTER STICK - LINKS"],"RIGHT STICK RIGHT":["RECHTER STICK - RECHTS"],"RIGHT STICK UP":["RECHTER STICK - HOCH"],"RS - RIGHT STICK CLICK":["RS - RECHTER STICK KLICK"],"RT - RIGHT TRIGGER":["RT - RECHTER TRIGGER"],"RT - RIGHT TRIGGER (AXIS)":["RT - RECHTER TRIGGER (ACHSE)"],"SOURCE FOLDER":["QUELLORDNER"],"START BUTTON":["START-TASTE"],"SWAP UNLOCK":["SWAP-FREIGABE"],"TEXT SIZE":["TEXTRÖSSE"],"TWO-STAGE RENDERING":["ZWEISTUFIGES RENDERING"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRATION"],"WINDOW DRAG":["FENSTER ZIEHEN"],"WINDOW RESOLUTION":["FENSTERAUFLÖSUNG"],"X - WEST BUTTON":["X - WESTTASTE"],"Y - NORTH BUTTON":["Y - NORTASTE"]},it:{"CONTROL STYLE":["STILE DI GUIDA"],"ACCELERATE":["ACCELERA"],"BRAKE / REVERSE":["FRENO / RETROMARCIA"],"STEER LEFT":["STERZA A SINISTRA"],"STEER RIGHT":["STERZA A DESTRA"],"HANDBRAKE":["FRENO A MANO"],"NITRO":["NITRO"],"LOOK BACK":["GUARDA DIETRO"],"CAMERA VIEW":["VISTA CAMERA"],"CAMERA LEFT":["CAMERA SINISTRA"],"CAMERA RIGHT":["CAMERA DESTRA"],"HORN":["CLACSON"],"720P BACKBUFFER":["BUFFER 720P"],"A - SOUTH BUTTON":["A - PULSANT SUD"],"ADAPTIVE AUDIO BUFFER":["BUFFER AUDIO ADATTIVO"],"ANIMATIONS":["ANIMAZIONI"],"ASPECT RATIO":["ASPECT RATIO"],"AUDIO GAIN":["GUADAGNO AUDIO"],"B - EAST BUTTON":["B - PULSANTE EST"],"BACK BUTTON":["PULSANTE INDIETRO"],"BACKUP SETTINGS":["BACKUP IMPOSTAZIONI"],"BUILD LOGS":["LOG DI BUILD"],"BUTTON PROMPT OVERRIDE":["OVERRIDE PROMPT"],"BUTTON PROMPTS":["ICONE PULSANTI"],"CHANGE GAME FOLDER":["CAMBIA CARTELLA GIOCO"],"CHECK UPDATE":["CONTROLLA AGGIORNAMENTI"],"CHECKPOINT SWEEP":["SWEEP CHECKPOINT"],"CONTINUOUS PHYSICS":["FISICA CONTINUA"],"CONTROL PRESET":["PRESET CONTROLLI"],"CPU TEXTURE MIPS":["MIP TEXTURE CPU"],"CUSTOM WIDTH × HEIGHT":["LARGHEZZA × ALTEZZA CUSTOM"],"D-PAD DOWN":["D-PAD GIÙ"],"D-PAD LEFT":["D-PAD SINISTRA"],"D-PAD RIGHT":["D-PAD DESTRA"],"D-PAD UP":["D-PAD SU"],"DEPTH OF FIELD":["PROFONDITÀ DI CAMPO"],"DISPLAY GAMMA":["GAMMA DISPLAY"],"DISPLAY GAMMA LUT":["LUT GAMMA DISPLAY"],"DISPLAY MODE":["MODALITÀ DISPLAY"],"DT MAX":["DT MAX"],"FAST CAR SHADOWS (cvar)":["OMBRE AUTO VELOCI"],"FLOAT CLOCK":["OROLOGIO FLUTTUANTE"],"FPS LIMIT":["LIMITE FPS"],"FULLSCREEN BLUR":["BLUR A SCHERMO INTERO"],"GLOW SPEED":["VELOCITÀ BAGLIORE"],"GRAPHICS PRESET":["PRESET GRAFICA"],"HARDWARE OCCLUSION CULLING":["CULLING OCCLUSIONE HW"],"HDR10":["HDR10"],"HDR10 OUTPUT":["USCITA HDR10"],"HIDE CURSOR":["NASCONDI CURSORE"],"HUD SCALE":["SCALA HUD"],"IN-GAME SETTINGS MENU":["MENU IMPOSTAZIONI IN GIOCO"],"INTRO VIDEOS":["VIDEO INTRO"],"LANGUAGE":["LINGUA"],"LB - LEFT SHOULDER":["LB - SPALLA SINISTRA"],"LEFT DEADZONE":["ZONA MORTA SINISTRA"],"LEFT STICK LEFT":["STICK SINISTRO - SINISTRA"],"LEFT STICK RIGHT":["STICK SINISTRO - DESTRA"],"LOCAL SIGN-IN SLOTS":["SLOT ACCESSO LOCALE"],"LOG KEYMAP":["LOG TASTI"],"LS - LEFT STICK CLICK":["LS - CLICK STICK SINISTRO"],"LT - LEFT TRIGGER":["LT - GRILLETTO SINISTRO"],"LT - LEFT TRIGGER (AXIS)":["LT - GRILLETTO SINISTRO (ASSE)"],"MORE MCLA.EXE OPTS":["ALTRE OPZIONI MCLA.EXE"],"MOTION BLUR":["MOTION BLUR"],"MSAA LINE GUARD":["GUARDIA LINEE MSAA"],"MULTI-THREADED DRAW PREP":["PREP DRAW MULTITHREAD"],"OPEN GAME FOLDER":["APRI CARTELLA GIOCO"],"PACE AT SWAP":["RITMO ALLO SWAP"],"PAD LATCH (ms)":["BLOCCO PAD (ms)"],"PANEL BLUR":["BLUR PANNELLO"],"PARALLEL DRAW RECORDING":["REGISTRAZIONE DRAW PARALLELA"],"PATCH GROUPS":["GRUPPI PATCH"],"PLAY":["GIOCA"],"PLAYSTATION GLYPHS (OVERRIDE)":["GLIFI PLAYSTATION (OVERRIDE)"],"POLL SPIN (us)":["POLL SPIN (us)"],"POLL TAIL (us)":["POLL TAIL (us)"],"POLL WAIT":["POLL WAIT"],"PREPARE SHADERS":["PREPARA SHADER"],"PRECACHE PIPELINES":["PRECACHE PIPELINE"],"PROFILE NAME":["NOME PROFILO"],"PUMP SLEEP MAX (ms)":["SONNO MAX PUMP (ms)"],"PUMP WAKE ON DEMAND":["WAKE PUMP SU RICHIESTA"],"PUMP WAKE PAUSE (s)":["PAUSA WAKE PUMP (s)"],"QUIT":["ESCI"],"RACE SHADOWS (cvar)":["OMBRE GARA"],"RB - RIGHT SHOULDER":["RB - SPALLA DESTRA"],"REBUILD FROM ISO":["RICOSTRUISCI DA ISO"],"RENDER SCALE":["SCALA RENDER"],"RENDERER":["RENDERER"],"RESET KEYMAP":["RESETA TASTI"],"RESOLVED TEXTURE MIPS":["MIP TEXTURE RISOLTE"],"RESTORE SETTINGS":["RIPRISTINA IMPOSTAZIONI"],"RIGHT DEADZONE":["ZONA MORTA DESTRA"],"RIGHT STICK DOWN":["STICK DESTRO - GIÙ"],"RIGHT STICK LEFT":["STICK DESTRO - SINISTRA"],"RIGHT STICK RIGHT":["STICK DESTRO - DESTRA"],"RIGHT STICK UP":["STICK DESTRO - SU"],"RS - RIGHT STICK CLICK":["RS - CLICK STICK DESTRO"],"RT - RIGHT TRIGGER":["RT - GRILLETTO DESTRO"],"RT - RIGHT TRIGGER (AXIS)":["RT - GRILLETTO DESTRO (ASSE)"],"SOURCE FOLDER":["CARTELLA SORGENTE"],"START BUTTON":["PULSANTE START"],"SWAP UNLOCK":["SBLOCCO SWAP"],"TEXT SIZE":["DIMENSIONE TESTO"],"TWO-STAGE RENDERING":["RENDER A DUE FASI"],"V-SYNC":["V-SYNC"],"VIBRATION":["VIBRAZIONE"],"WINDOW DRAG":["TRASCINA FINESTRA"],"WINDOW RESOLUTION":["RISOLUZIONE FINESTRA"],"X - WEST BUTTON":["X - PULSANTE OVEST"],"Y - NORTH BUTTON":["Y - PULSANTE NORD"]}};
 function mclaOptionLabel(label) {
   const lang = window.__mclaInstallLang || 'en';
   if (lang === 'ar') return MCLA_OPTION_AR[label] || label;
   const table = MCLA_OPTION_OTHERS[lang];
   return (table && table[label]) || label;
 }
-const MCLA_VALUE_AR = { ON:'تشغيل', OFF:'إيقاف', AUTO:'تلقائي', auto:'تلقائي', LOW:'منخفض', MEDIUM:'متوسط', HIGH:'عالي', ENGLISH:'الإنجليزية', 'العربية':'العربية', FRANÇAIS:'الفرنسية', ESPAÑOL:'الإسبانية', DEUTSCH:'الألمانية', ITALIANO:'الإيطالية', TV:'تلفاز', PC:'كمبيوتر', 'WASD':'WASD', 'XBOX':'XBOX', CUSTOM:'مخصص', 'BORDERLESS FULLSCREEN':'ملء الشاشة بحدود', 'EXCLUSIVE FULLSCREEN':'ملء الشاشة حصري', WINDOWED:'نافذة', 'ALL FOUR':'الأربعة', 'SLOT 0 ONLY':'المنفذ 0 فقط', 'PC KEYBOARD':'كيبورد', 'XBOX 360':'إكس بوكس 360', PLAYSTATION:'بلايستيشن' };
+const MCLA_VALUE_AR = { ON:'تشغيل', OFF:'إيقاف', AUTO:'تلقائي', auto:'تلقائي', LOW:'منخفض', MEDIUM:'متوسط', HIGH:'عالي', ENGLISH:'الإنجليزية', 'العربية':'العربية', FRANÇAIS:'الفرنسية', ESPAÑOL:'الإسبانية', DEUTSCH:'الألمانية', ITALIANO:'الإيطالية', TV:'تلفاز', PC:'كمبيوتر', 'WASD':'WASD', 'XBOX':'XBOX', CUSTOM:'مخصص', 'BORDERLESS FULLSCREEN':'ملء الشاشة بدون حدود', 'EXCLUSIVE FULLSCREEN':'ملء الشاشة حصري', WINDOWED:'نافذة', 'ALL FOUR':'الأربعة', 'SLOT 0 ONLY':'المنفذ 0 فقط', 'PC KEYBOARD':'كيبورد', 'XBOX 360':'إكس بوكس 360', PLAYSTATION:'بلايستيشن', stick:'عصا الوقود', trigger:'زناد الوقود' };
 const MCLA_VALUE_OTHERS = {
-  fr:{ON:'OUI',OFF:'NON',AUTO:'AUTO',auto:'AUTO',LOW:'FAIBLE',MEDIUM:'MOYEN',HIGH:'ÉLEVÉ',CUSTOM:'PERSONNALISÉ','BORDERLESS FULLSCREEN':'PLEIN ÉCRAN BORDÉ','EXCLUSIVE FULLSCREEN':'PLEIN ÉCRAN EXCLUSIF',WINDOWED:'FENÊTRÉ'},
-  es:{ON:'SÍ',OFF:'NO',AUTO:'AUTO',auto:'AUTO',LOW:'BAJO',MEDIUM:'MEDIO',HIGH:'ALTO',CUSTOM:'PERSONALIZADO','BORDERLESS FULLSCREEN':'PANTALLA COMPLETA SIN BORDES','EXCLUSIVE FULLSCREEN':'PANTALLA COMPLETA EXCLUSIVA',WINDOWED:'VENTANA'},
-  de:{ON:'AN',OFF:'AUS',AUTO:'AUTO',auto:'AUTO',LOW:'NIEDRIG',MEDIUM:'MITTEL',HIGH:'HOCH',CUSTOM:'BENUTZERDEFINIERT','BORDERLESS FULLSCREEN':'RAHMENLOS VOLLBILD','EXCLUSIVE FULLSCREEN':'EXKLUSIV VOLLBILD',WINDOWED:'FENSTER'},
-  it:{ON:'SÌ',OFF:'NO',AUTO:'AUTO',auto:'AUTO',LOW:'BASSO',MEDIUM:'MEDIO',HIGH:'ALTO',CUSTOM:'PERSONALIZZATO','BORDERLESS FULLSCREEN':'SCHERMO INTERO SENZA BORDI','EXCLUSIVE FULLSCREEN':'SCHERMO INTERO ESCLUSIVO',WINDOWED:'FINESTRA'}
+  fr:{stick:'STICK',trigger:'GÂCHETTE',ON:'OUI',OFF:'NON',AUTO:'AUTO',auto:'AUTO',LOW:'FAIBLE',MEDIUM:'MOYEN',HIGH:'ÉLEVÉ',CUSTOM:'PERSONNALISÉ','BORDERLESS FULLSCREEN':'PLEIN ÉCRAN SANS BORDURE','EXCLUSIVE FULLSCREEN':'PLEIN ÉCRAN EXCLUSIF',WINDOWED:'FENÊTRÉ'},
+  es:{stick:'STICK',trigger:'GATILLO',ON:'SÍ',OFF:'NO',AUTO:'AUTO',auto:'AUTO',LOW:'BAJO',MEDIUM:'MEDIO',HIGH:'ALTO',CUSTOM:'PERSONALIZADO','BORDERLESS FULLSCREEN':'PANTALLA COMPLETA SIN BORDES','EXCLUSIVE FULLSCREEN':'PANTALLA COMPLETA EXCLUSIVA',WINDOWED:'VENTANA'},
+  de:{stick:'STICK',trigger:'TRIGGER',ON:'AN',OFF:'AUS',AUTO:'AUTO',auto:'AUTO',LOW:'NIEDRIG',MEDIUM:'MITTEL',HIGH:'HOCH',CUSTOM:'BENUTZERDEFINIERT','BORDERLESS FULLSCREEN':'RAHMENLOS VOLLBILD','EXCLUSIVE FULLSCREEN':'EXKLUSIV VOLLBILD',WINDOWED:'FENSTER'},
+  it:{stick:'STICK',trigger:'GRILETTO',ON:'SÌ',OFF:'NO',AUTO:'AUTO',auto:'AUTO',LOW:'BASSO',MEDIUM:'MEDIO',HIGH:'ALTO',CUSTOM:'PERSONALIZZATO','BORDERLESS FULLSCREEN':'SCHERMO INTERO SENZA BORDI','EXCLUSIVE FULLSCREEN':'SCHERMO INTERO ESCLUSIVO',WINDOWED:'FINESTRA'}
 };
 function mclaOptionValue(v) {
   const lang = window.__mclaInstallLang || 'en';
@@ -3571,14 +4428,53 @@ function mclaOptionValue(v) {
   const table = MCLA_VALUE_OTHERS[lang];
   return (table && table[v]) || v;
 }
+const MCLA_KEY_CONFLICT_TEXT = {
+  en: { title:'KEY CONFLICT', hint:'ONE KEY, TWO ACTIONS — THE GAME KEEPS THE DRIVING ACTION' },
+  ar: { title:'تعارض في المفاتيح', hint:'مفتاح واحد لإجراءين — اللعبة تعطي الأولوية لقيادة السيارة' },
+  fr: { title:'CONFLIT DE TOUCHES', hint:'UNE TOUCHE, DEUX ACTIONS — LE JEU GARDE LA CONDUITE' },
+  es: { title:'CONFLICTO DE TECLAS', hint:'UNA TECLA, DOS ACCIONES — EL JUEGO MANTIENE LA CONDUCCIÓN' },
+  de: { title:'TASTENKONFLIKT', hint:'EINE TASTE, ZWEI AKTIONEN — DAS SPIEL BEHÄLT DAS FAHREN' },
+  it: { title:'CONFLITTO TASTI', hint:'UN TASTO, DUE AZIONI — IL GIOCO MANTIENE LA GUIDA' }
+};
+function mclaKeyConflicts() {
+  const byKey = {};
+  (activeSchema.tabs || []).forEach(tab => (tab.options || []).forEach(opt => {
+    if (!opt || opt.visible === false || opt.key === 'mcla_keymap_log') return;
+    if (typeof opt.key !== 'string' || !opt.key.startsWith('mcla_key_')) return;
+    const val = activeConfig[tab.id] ? activeConfig[tab.id][opt.key] : undefined;
+    if (typeof val !== 'string') return;
+    val.split(',').forEach(part => {
+      const key = part.trim();
+      if (!key) return;
+      if (!byKey[key]) byKey[key] = [];
+      byKey[key].push(mclaOptionLabel(opt.label));
+    });
+  }));
+  return Object.keys(byKey).filter(k => byKey[k].length > 1).map(k => ({ key: k, actions: byKey[k] }));
+}
+function mclaUpdateKeyConflicts(banner) {
+  const conflicts = mclaKeyConflicts();
+  const keys = new Set(conflicts.map(c => c.key));
+  document.querySelectorAll('#hudScreen .menu-row').forEach(row => {
+    const bind = row.querySelector('.key-bind');
+    row.classList.toggle('key-conflict', !!(bind && keys.has(bind.textContent.trim())));
+  });
+  if (!banner) return;
+  if (!conflicts.length) { banner.style.display = 'none'; banner.innerHTML = ''; return; }
+  const lang = window.__mclaInstallLang || 'en';
+  const text = MCLA_KEY_CONFLICT_TEXT[lang] || MCLA_KEY_CONFLICT_TEXT.en;
+  banner.style.display = '';
+  banner.innerHTML = `<span class="key-conflict-title">${text.title}</span><span class="key-conflict-hint">${text.hint}</span>` +
+    conflicts.map(c => `<span class="key-conflict-line">${c.key}: ${c.actions.join(' + ')}</span>`).join('');
+}
 const MCLA_SUB_AR = {
-  'DISPLAY & VIDEO':'العرض والفيديو','GRAPHICS':'الرسوميات','KEYMAP':'تعيين المفاتيح','ADVANCED':'متقدم','LAUNCHER':'اللانشر','MODS':'المودات','MCLA-RECOMP':'MCLA-RECOMP','CVARS':'متغيرات','SETTINGS':'الإعدادات','PROFILE / TOOLS':'الملف / الأدوات','GAME CVARS':'متغيرات اللعبة','EACH KEY = ONE GAMEPAD BUTTON':'كل مفتاح = زر يد تحكم','GUEST DECIDES BY SCREEN':'اللعبة تقرر حسب الشاشة','FROM MCLA.EXE':'من MCLA.EXE','FIRST TIME':'أول مرة','MCLA SETUP':'إعداد MCLA','LABEL':'اللغة'
+  'DISPLAY & VIDEO':'العرض والفيديو','GRAPHICS':'الرسوميات','KEYMAP':'تعيين المفاتيح','ADVANCED':'متقدم','LAUNCHER':'اللانشر','MODS':'المودات','MCLA-RECOMP':'MCLA-RECOMP','CVARS':'متغيرات','SETTINGS':'الإعدادات','PROFILE / TOOLS':'الملف / الأدوات','GAME CVARS':'متغيرات اللعبة','EACH KEY = ONE GAMEPAD BUTTON':'كل مفتاح = زر يد تحكم','GUEST DECIDES BY SCREEN':'اللعبة تقرر حسب الشاشة','FROM MCLA.EXE':'من MCLA.EXE','FIRST TIME':'أول مرة','MCLA SETUP':'إعداد MCLA','LABEL':'اللغة','DRIVING AND CAMERA':'القيادة والكاميرا','ONE KEY = ONE ACTION':'كل مفتاح = إجراء واحد','DRIVING':'القيادة','RAW CONTROLLER':'يد التحكم الخام'
 };
 const MCLA_SUB_OTHERS = {
-  fr:{'DISPLAY & VIDEO':'AFFICHAGE ET VIDÉO','GRAPHICS':'GRAPHIQUES','KEYMAP':'TOUCHES','ADVANCED':'AVANCÉ','LAUNCHER':'LANCEUR','MODS':'MODS','SETTINGS':'RÉGLAGES','PROFILE / TOOLS':'PROFIL / OUTILS','GAME CVARS':'CVARS DU JEU','EACH KEY = ONE GAMEPAD BUTTON':'UNE TOUCHE = UN BOUTON MANETTE','GUEST DECIDES BY SCREEN':'LE JEU DÉCIDE SELON L ÉCRAN','FROM MCLA.EXE':'DE MCLA.EXE','FIRST TIME':'PREMIÈRE FOIS','MCLA SETUP':'CONFIGURATION MCLA','LABEL':'LANGUE'},
-  es:{'DISPLAY & VIDEO':'PANTALLA Y VÍDEO','GRAPHICS':'GRÁFICOS','KEYMAP':'TECLAS','ADVANCED':'AVANZADO','LAUNCHER':'LANZADOR','MODS':'MODS','SETTINGS':'AJUSTES','PROFILE / TOOLS':'PERFIL / HERRAMIENTAS','GAME CVARS':'CVARS DEL JUEGO','EACH KEY = ONE GAMEPAD BUTTON':'UNA TECLA = UN BOTÓN DEL MANDO','GUEST DECIDES BY SCREEN':'EL JUEGO DECIDE SEGÚN LA PANTALLA','FROM MCLA.EXE':'DE MCLA.EXE','FIRST TIME':'PRIMERA VEZ','MCLA SETUP':'CONFIGURACIÓN MCLA','LABEL':'IDIOMA'},
-  de:{'DISPLAY & VIDEO':'ANZEIGE UND VIDEO','GRAPHICS':'GRAFIK','KEYMAP':'TASTENBELEGUNG','ADVANCED':'ERWEITERT','LAUNCHER':'STARTER','MODS':'MODS','SETTINGS':'EINSTELLUNGEN','PROFILE / TOOLS':'PROFIL / WERKZEUGE','GAME CVARS':'SPIEL-CVARS','EACH KEY = ONE GAMEPAD BUTTON':'EINE TASTE = EIN CONTROLLER-BUTTON','GUEST DECIDES BY SCREEN':'DAS SPIEL ENTSCHEIDET JE NACH BILDSCHIRM','FROM MCLA.EXE':'VON MCLA.EXE','FIRST TIME':'ZUM ERSTEN MAL','MCLA SETUP':'MCLA-EINRICHTUNG','LABEL':'SPRACHE'},
-  it:{'DISPLAY & VIDEO':'DISPLAY E VIDEO','GRAPHICS':'GRAFICA','KEYMAP':'TASTI','ADVANCED':'AVANZATE','LAUNCHER':'AVVIATORE','MODS':'MOD','SETTINGS':'IMPOSTAZIONI','PROFILE / TOOLS':'PROFILO / STRUMENTI','GAME CVARS':'CVARS DEL GIOCO','EACH KEY = ONE GAMEPAD BUTTON':'UN TASTO = UN PULSANTE PAD','GUEST DECIDES BY SCREEN':'IL GIOCO DECIDE IN BASE ALLA SCHERMATA','FROM MCLA.EXE':'DA MCLA.EXE','FIRST TIME':'PRIMA VOLTA','MCLA SETUP':'CONFIGURAZIONE MCLA','LABEL':'LINGUA'}
+  fr:{'DRIVING AND CAMERA':'CONDUITE ET CAMÉRA','ONE KEY = ONE ACTION':'UNE TOUCHE = UNE ACTION','DRIVING':'CONDUITE','RAW CONTROLLER':'MANETTE BRUTE','DISPLAY & VIDEO':'AFFICHAGE ET VIDÉO','GRAPHICS':'GRAPHIQUES','KEYMAP':'TOUCHES','ADVANCED':'AVANCÉ','LAUNCHER':'LANCEUR','MODS':'MODS','SETTINGS':'RÉGLAGES','PROFILE / TOOLS':'PROFIL / OUTILS','GAME CVARS':'CVARS DU JEU','EACH KEY = ONE GAMEPAD BUTTON':'UNE TOUCHE = UN BOUTON MANETTE','GUEST DECIDES BY SCREEN':'LE JEU DÉCIDE SELON L ÉCRAN','FROM MCLA.EXE':'DE MCLA.EXE','FIRST TIME':'PREMIÈRE FOIS','MCLA SETUP':'CONFIGURATION MCLA','LABEL':'LANGUE'},
+  es:{'DRIVING AND CAMERA':'CONDUCCIÓN Y CÁMARA','ONE KEY = ONE ACTION':'UNA TECLA = UNA ACCIÓN','DRIVING':'CONDUCCIÓN','RAW CONTROLLER':'MANDO SIN PROCESAR','DISPLAY & VIDEO':'PANTALLA Y VÍDEO','GRAPHICS':'GRÁFICOS','KEYMAP':'TECLAS','ADVANCED':'AVANZADO','LAUNCHER':'LANZADOR','MODS':'MODS','SETTINGS':'AJUSTES','PROFILE / TOOLS':'PERFIL / HERRAMIENTAS','GAME CVARS':'CVARS DEL JUEGO','EACH KEY = ONE GAMEPAD BUTTON':'UNA TECLA = UN BOTÓN DEL MANDO','GUEST DECIDES BY SCREEN':'EL JUEGO DECIDE SEGÚN LA PANTALLA','FROM MCLA.EXE':'DE MCLA.EXE','FIRST TIME':'PRIMERA VEZ','MCLA SETUP':'CONFIGURACIÓN MCLA','LABEL':'IDIOMA'},
+  de:{'DRIVING AND CAMERA':'FAHREN UND KAMERA','ONE KEY = ONE ACTION':'EINE TASTE = EINE AKTION','DRIVING':'FAHREN','RAW CONTROLLER':'ROH-CONTROLLER','DISPLAY & VIDEO':'ANZEIGE UND VIDEO','GRAPHICS':'GRAFIK','KEYMAP':'TASTENBELEGUNG','ADVANCED':'ERWEITERT','LAUNCHER':'STARTER','MODS':'MODS','SETTINGS':'EINSTELLUNGEN','PROFILE / TOOLS':'PROFIL / WERKZEUGE','GAME CVARS':'SPIEL-CVARS','EACH KEY = ONE GAMEPAD BUTTON':'EINE TASTE = EIN CONTROLLER-BUTTON','GUEST DECIDES BY SCREEN':'DAS SPIEL ENTSCHEIDET JE NACH BILDSCHIRM','FROM MCLA.EXE':'VON MCLA.EXE','FIRST TIME':'ZUM ERSTEN MAL','MCLA SETUP':'MCLA-EINRICHTUNG','LABEL':'SPRACHE'},
+  it:{'DRIVING AND CAMERA':'GUIDA E TELECAMERA','ONE KEY = ONE ACTION':'UN TASTO = UN AZIONE','DRIVING':'GUIDA','RAW CONTROLLER':'PAD GREZZO','DISPLAY & VIDEO':'DISPLAY E VIDEO','GRAPHICS':'GRAFICA','KEYMAP':'TASTI','ADVANCED':'AVANZATE','LAUNCHER':'AVVIATORE','MODS':'MOD','SETTINGS':'IMPOSTAZIONI','PROFILE / TOOLS':'PROFILO / STRUMENTI','GAME CVARS':'CVARS DEL GIOCO','EACH KEY = ONE GAMEPAD BUTTON':'UN TASTO = UN PULSANTE PAD','GUEST DECIDES BY SCREEN':'IL GIOCO DECIDE IN BASE ALLA SCHERMATA','FROM MCLA.EXE':'DA MCLA.EXE','FIRST TIME':'PRIMA VOLTA','MCLA SETUP':'CONFIGURAZIONE MCLA','LABEL':'LINGUA'}
 };
 function mclaSubHeader(text) {
   if (!text) return text;
@@ -3590,12 +4486,16 @@ function mclaSubHeader(text) {
   return out;
 }
 function mclaTabIcon(tab) {
-  const map = { main: 'gamepad', launcher: 'check', graphics: 'display', files: 'files', mods: 'files' };
+  const map = { main: 'pause', display: 'gamepad', graphics: 'check', launcher: 'tuning', files: 'files', mods: 'files', advanced: 'tuning' };
   return map[tab.id] || tab.icon;
 }
-function mclaTabTitle(id) {
+function mclaHomeLabel(item) {
+  if (!item.targetTab || window.__mclaInstallLang === 'en') return item.label;
+  return mclaTabTitle(item.targetTab);
+}
+function mclaTabTitle(id, fallback) {
   const lang = window.__mclaInstallLang || 'en';
-  return (MCLA_TAB_TITLES[lang] || MCLA_TAB_TITLES.en)[id] || id.toUpperCase();
+  return (MCLA_TAB_TITLES[lang] || MCLA_TAB_TITLES.en)[id] || fallback || id.toUpperCase();
 }
 function mclaCvarGroup(k) {
   if (/audio|xma|sound|music|voice|gain/i.test(k)) return 'AUDIO';
@@ -3609,6 +4509,7 @@ const MCLA_BAD_INPUT_MAP = {
   'missing-source': 'CHOOSE A SOURCE FOLDER',
   'bad-path': 'INVALID FOLDER PATH',
   'invalid-resolution': 'ENTER 640–7680 × 480–4320',
+  'invalid-number': 'ENTER A VALID NUMBER',
   'invalid-language': 'LANGUAGE RESET TO ENGLISH',
   'hash-mismatch': 'FILES CHANGED — REINSTALL',
   'install-failed': 'INSTALL FAILED — CHECK LOG',
@@ -3619,21 +4520,7 @@ const MCLA_BAD_INPUT_MAP = {
 };
 window.__mclaLauncherErrors = [];
 window.__mclaPadState = { a: false, b: false, up: false, down: false, lb: false, rb: false };
-setInterval(() => {
-  if (!navigator.getGamepads) return;
-  const pads = navigator.getGamepads();
-  const p = pads && Array.from(pads).find(g => g && g.connected);
-  if (!p) return;
-  const s = window.__mclaPadState;
-  const edge = (name, val, fn) => { if (val && !s[name]) fn(); s[name] = val; };
-  edge('lb', !!p.buttons[4]?.pressed, () => { if (typeof prevTab === 'function') prevTab(); });
-  edge('rb', !!p.buttons[5]?.pressed, () => { if (typeof nextTab === 'function') nextTab(); });
-  edge('a', !!p.buttons[0]?.pressed, () => { if (typeof activateSelectedRow === 'function') activateSelectedRow(); });
-  edge('b', !!p.buttons[1]?.pressed, () => { if (typeof switchTab === 'function') switchTab('main', 'prev'); });
-  const ay = p.axes[1] || 0;
-  edge('up', ay < -0.5, () => moveSelection(-1));
-  edge('down', ay > 0.5, () => moveSelection(1));
-}, 60);
+window.__mclaUiPrefs = { fontScale: 1.18, blur: 8, anim: 1, glow: 0.45, drag: 1 };
 function mclaBadInput(kind, detail) {
   const msg = MCLA_BAD_INPUT_MAP[kind] || MCLA_BAD_INPUT_MAP.unknown;
   window.__mclaLauncherErrors.push({ kind, detail: detail || '', at: new Date().toISOString() });
@@ -3641,20 +4528,18 @@ function mclaBadInput(kind, detail) {
   if (typeof showToast === 'function') showToast(msg);
   return msg;
 }
-window.__mclaUiPrefs = { fontScale: 1.18, blur: 8, anim: 1, glow: 6, drag: 1 };
 function mclaApplyUiPrefs(emit) {
   const p = window.__mclaUiPrefs;
   const root = document.documentElement.style;
   root.setProperty('--ui-font-scale', String(p.fontScale));
   root.setProperty('--panel-blur', p.blur + 'px');
-  root.setProperty('--anim-mult', String(p.anim));
   root.setProperty('--glow-speed', p.glow + 's');
   document.documentElement.classList.toggle('no-anim', p.anim === 0);
   const strip = document.getElementById('windowDragStrip');
   if (strip) strip.style.pointerEvents = p.drag ? '' : 'none';
   if (emit !== false) window.MCLALauncherAPI.emitAction('setUiPrefs', Object.assign({}, p));
 }
-function mclaHandleUiOption(opt, row, val) {
+function mclaHandleUiOption(opt, row, val, emit = true) {
   if (!opt || !opt.key || opt.key.indexOf('ui_') !== 0 || opt.key === 'ui_language') return false;
   const p = window.__mclaUiPrefs;
   if (opt.key === 'ui_font_scale') p.fontScale = Number(val);
@@ -3664,7 +4549,7 @@ function mclaHandleUiOption(opt, row, val) {
   else if (opt.key === 'ui_window_drag') p.drag = val === 'ON' ? 1 : 0;
   else return false;
   if (row) updateRowValueUI(row, opt, val);
-  mclaApplyUiPrefs(true);
+  if (emit) mclaApplyUiPrefs(true);
   return true;
 }
 window.__mclaInstallReady = false;
@@ -3754,7 +4639,6 @@ window.__mclaApplyLock = () => {
 function renderSetupRows(screen, tabObj, animClass) {
   const S = window.__mclaInstallStrings();
   const st = window.__mclaInstallStatus || {};
-  document.getElementById('hudScreen').dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
   const sub = document.createElement('div');
   sub.className = 'sub-header-bar';
   sub.innerHTML = `<span>&lt; ${S.welcome} // MCLA SETUP &gt;</span><span class="sub-header-dim">${window.__mclaInstallPhase === 'verify' ? S.verify : (window.__mclaInstallPhase === 'copy' ? S.copy : S.firstTime)}</span>`;
@@ -3816,18 +4700,20 @@ function renderSetupRows(screen, tabObj, animClass) {
 function renderScreen(animDir) {
   updateHeaderTabsState();
   const screen = document.getElementById('hudScreen');
+  screen.dir = document.documentElement.dir || 'ltr';
   const hlBar = document.getElementById('rowHighlightBar');
 
   Array.from(screen.children).forEach(ch => { if (ch !== hlBar) ch.remove(); });
 
   const tabObj = activeSchema.tabs.find(t => t.id === currentTab) || activeSchema.tabs[0];
   const animClass = animDir === 'next' ? 'enter-next' : (animDir === 'prev' ? 'enter-prev' : '');
+  screen.classList.toggle('home-menu', tabObj.isHome && window.__mclaInstallReady);
 
   if (tabObj.isHome) {
     if (!window.__mclaInstallReady) {
       renderSetupRows(screen, tabObj, animClass);
     } else {
-      (tabObj.items || []).filter(i => i.visible !== false).forEach((item, idx) => {
+      (tabObj.items || []).filter(i => i.visible !== false && i.type !== 'nav').forEach((item, idx) => {
         const row = document.createElement('button');
         row.className = 'menu-row' + (animClass ? ' ' + animClass : '');
         row.style.setProperty('--row-idx', idx);
@@ -3835,8 +4721,7 @@ function renderScreen(animDir) {
           <div class="row-left">
             <span class="row-arrow"></span>
             <div class="row-label-block">
-              <span class="row-label">${item.id === 'play' ? mclaText('play') : (item.id === 'quit' ? mclaText('quit') : item.label)}</span>
-              ${item.sub ? `<span class="row-sub-label">${item.id === 'play' ? mclaText('playSub') : (item.id === 'quit' ? mclaText('quitSub') : item.sub)}</span>` : ''}
+              <span class="row-label">${item.id === 'play' ? mclaText('play') : (item.id === 'quit' ? mclaText('quit') : mclaHomeLabel(item))}</span>
             </div>
           </div>
         `;
@@ -3850,8 +4735,14 @@ function renderScreen(animDir) {
               mclaBadInput('quit-dirty');
               return;
             }
+            if (item.action === 'exitLauncher') { requestLauncherClose(); return; }
+            if (window.__larecompMode && item.action === 'launchGame') {
+              mclaEmitLarecomp('launchLarecomp');
+              showToast('LAUNCHING LARECOMP...');
+              return;
+            }
             window.MCLALauncherAPI.emitAction(item.action, activeConfig);
-            showToast(item.action === 'launchGame' ? 'LAUNCHING MCLA PC RECOMP...' : 'EXIT LAUNCHER');
+            showToast('LAUNCHING MCLA PC RECOMP...');
           }
         });
         attachRowEvents(row, idx);
@@ -3943,14 +4834,29 @@ function renderScreen(animDir) {
       screen.appendChild(ref);
     }
   } else {
-    if (tabObj.subHeaderLeft) {
+    if (tabObj.subHeaderLeft && (tabObj.id === 'controls' || tabObj.id === 'advanced')) {
       const sub = document.createElement('div');
       sub.className = 'sub-header-bar';
       sub.innerHTML = `<span>${mclaSubHeader(tabObj.subHeaderLeft)}</span><span class="sub-header-dim">${mclaSubHeader(tabObj.subHeaderRight || '')}</span>`;
       screen.appendChild(sub);
     }
+    if (tabObj.id === 'controls') {
+      const warn = document.createElement('div');
+      warn.className = 'key-conflict-warning';
+      warn.id = 'keyConflictWarning';
+      warn.style.display = 'none';
+      screen.appendChild(warn);
+    }
     let lastGroup = '';
+    let lastSection = '';
     (tabObj.options || []).filter(o => o.visible !== false).forEach((opt, idx) => {
+      if (opt.section && opt.section !== lastSection) {
+        lastSection = opt.section;
+        const sh = document.createElement('div');
+        sh.className = 'sub-header-bar';
+        sh.innerHTML = `<span>&lt; ${mclaEscHtml(mclaSubHeader(opt.section))} &gt;</span><span class="sub-header-dim">${String(tabObj.id).startsWith('lr_') ? 'LARECOMP' : 'KEYMAP'}</span>`;
+        screen.appendChild(sh);
+      }
       if (tabObj.id === 'advanced') {
         const g = mclaCvarGroup(opt.key);
         if (g !== lastGroup) {
@@ -3964,23 +4870,37 @@ function renderScreen(animDir) {
       const val = activeConfig[tabObj.id][opt.key];
       const row = document.createElement('div');
       row.className = 'menu-row' + (animClass ? ' ' + animClass : '');
+      row.dataset.key = opt.key;
       row.style.setProperty('--row-idx', idx);
 
       if (opt.type === 'text') {
         row.innerHTML = `
           <div class="row-left"><span class="row-arrow"></span><div class="row-label-block"><span class="row-label">${mclaOptionLabel(opt.label)}</span></div></div>
-          <div class="row-right"><input class="text-value" type="text" maxlength="${opt.maxLength || 15}" value="${String(val ?? '').replace(/"/g, '&quot;')}" spellcheck="false" ${window.__mclaInstallReady ? '' : 'disabled'} /></div>
+          <div class="row-right"><input class="text-value" type="text" maxlength="${opt.maxLength || 15}" spellcheck="false" ${window.__mclaInstallReady ? '' : 'disabled'} /></div>
         `;
         const input = row.querySelector('.text-value');
+        input.value = String(val ?? '');
         const isCustomResolution = opt.key === 'custom_window_resolution';
         const sanitize = (value) => (isCustomResolution ? value.replace(/×/g, 'x') : value)
           .replace(/[^ -~]/g, '').replace(/=/g, '').slice(0, opt.maxLength || 15);
         const commit = () => {
+          if (opt.disabled) return;
           if (row.classList.contains('is-locked')) { mclaBadInput('locked-row'); input.value = String(val ?? ''); return; }
-          const clean = isCustomResolution ? normalizeWindowResolution(input.value) : sanitize(input.value) || String(opt.default || 'SWA');
+          let clean = isCustomResolution ? normalizeWindowResolution(input.value) : sanitize(input.value);
+          if (!clean && !isCustomResolution) clean = opt.default ?? '';
+          if (opt.numericType) {
+            const parsed = Number(clean);
+            if (!Number.isFinite(parsed) || (opt.numericType === 'int' && !Number.isSafeInteger(parsed))) {
+              input.value = String(val ?? opt.default);
+              mclaBadInput('invalid-number');
+              return;
+            }
+            clean = parsed;
+          }
           if (clean === undefined) { mclaBadInput('invalid-resolution'); input.value = String(val ?? opt.default); return; }
           input.value = clean;
-          if (isCustomResolution && clean === activeConfig[tabObj.id][opt.key]) return;
+          if (clean === activeConfig[tabObj.id][opt.key] && (!isCustomResolution || activeConfig[tabObj.id].resolution_preset === 'CUSTOM')) return;
+          if (mclaLarecompApplyOption(tabObj.id, opt, clean)) return;
           const useCustom = isCustomResolution && activeConfig[tabObj.id].resolution_preset !== 'CUSTOM';
           activeConfig[tabObj.id][opt.key] = clean;
           if (useCustom) activeConfig[tabObj.id].resolution_preset = 'CUSTOM';
@@ -3990,7 +4910,6 @@ function renderScreen(animDir) {
         input.addEventListener('input', () => {
           const clean = sanitize(input.value);
           if (clean !== input.value) input.value = clean;
-          if (!isCustomResolution) activeConfig[tabObj.id][opt.key] = clean;
         });
         input.addEventListener('change', commit);
         input.addEventListener('blur', commit);
@@ -4003,7 +4922,7 @@ function renderScreen(animDir) {
         row.innerHTML = `
           <div class="row-left"><span class="row-arrow"></span><div class="row-label-block"><span class="row-label">${mclaOptionLabel(opt.label)}</span></div></div>
           <div class="row-right">
-            ${isKey ? `<button class="key-bind" title="Click then press any supported key; click again to cancel">${val}</button>` : `
+            ${isKey ? `<button class="key-bind" title="Click then press any supported key; click again to cancel"></button>` : `
             <button class="cycle-arrow" data-dir="-1">${arrowL}</button>
             <span class="cycle-val ${val === 'ON' || val === 'ENABLED' ? 'is-on' : ''}">${mclaOptionValue(val)}</span>
             <button class="cycle-arrow" data-dir="1">${arrowR}</button>`}
@@ -4011,6 +4930,7 @@ function renderScreen(animDir) {
         `;
         if (isKey) {
           const bind = row.querySelector('.key-bind');
+          bind.textContent = val;
           bind.addEventListener('click', (e) => {
             e.stopPropagation();
             if (window.__mclaListeningRow === row) { cancelKeyListening(); return; }
@@ -4023,17 +4943,21 @@ function renderScreen(animDir) {
           });
         }
         const cycle = (dir) => {
+          if (opt.disabled) return;
           if (row.classList.contains('is-locked')) { mclaBadInput('locked-row'); return; }
           const cur = opt.values.indexOf(activeConfig[tabObj.id][opt.key]);
           const nxt = (cur + dir + opt.values.length) % opt.values.length;
           const nv = opt.values[nxt];
+          if (mclaLarecompApplyOption(tabObj.id, opt, nv)) return;
           activeConfig[tabObj.id][opt.key] = nv;
+          if (opt.key === 'mcla_button_prompts') renderFooterAndShoulders();
           updateRowValueUI(row, opt, nv);
           if (mclaHandleUiOption(opt, row, nv)) return;
           if (opt.key === 'ui_language' || opt.key === 'install_lang') {
             window.__mclaInstallLang = mclaLangCode(nv);
             window.MCLALauncherAPI.emitAction('setInstallLanguage', { language: window.__mclaInstallLang });
             document.documentElement.dir = window.__mclaInstallLang === 'ar' ? 'rtl' : 'ltr';
+            document.documentElement.lang = window.__mclaInstallLang;
             initHeaderTabs();
             window.__mclaInstallRefresh();
             return;
@@ -4059,35 +4983,58 @@ function renderScreen(animDir) {
         const track = row.querySelector('.thin-slider-track');
         track.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (opt.disabled) return;
           const rect = track.getBoundingClientRect();
-          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const offset = document.documentElement.dir === 'rtl' ? rect.right - e.clientX : e.clientX - rect.left;
+          const ratio = Math.max(0, Math.min(1, offset / rect.width));
           const step = opt.step || 5;
           const raw = opt.min + ratio * (opt.max - opt.min);
-          const nv = Math.round((Math.round(raw / step) * step) * 100) / 100;
+          const nv = Math.max(opt.min, Math.min(opt.max, Math.round((opt.min + Math.round((raw - opt.min) / step) * step) * 100) / 100));
+          if (mclaLarecompApplyOption(tabObj.id, opt, nv)) return;
           activeConfig[tabObj.id][opt.key] = nv;
+          if (mclaHandleUiOption(opt, row, nv)) return;
           updateRowValueUI(row, opt, nv);
           window.MCLALauncherAPI.emitAction('optionChanged', { tab: tabObj.id, key: opt.key, value: nv });
         });
       } else {
+        const actionVal = opt.key === 'precache_pipelines' && window.__mclaPrecacheStatus
+          ? mclaPrecacheLabel(window.__mclaPrecacheStatus)
+          : mclaOptionValue(val);
         row.innerHTML = `
           <div class="row-left"><span class="row-arrow"></span><div class="row-label-block"><span class="row-label">${mclaOptionLabel(opt.label)}</span></div></div>
-          <div class="row-right"><span class="cycle-val" style="min-width:auto;text-align:right;">${mclaOptionValue(val)}</span></div>
+          <div class="row-right"><span class="cycle-val" style="min-width:auto;text-align:right;">${actionVal}</span></div>
         `;
         row.addEventListener('click', () => {
-          if ((opt.action === 'resetKeymap' || opt.action === 'restoreConfig') && !window.__mclaResetArmed) {
-            window.__mclaResetArmed = true;
-            setTimeout(() => { window.__mclaResetArmed = false; }, 3000);
+          if (opt.disabled || row.classList.contains('is-locked')) return;
+          if (opt.action === 'checkUpdate') { checkLauncherUpdate(); return; }
+          if ((opt.action === 'resetKeymap' || opt.action === 'restoreConfig') && window.__mclaResetArmed !== opt.action) {
+            window.__mclaResetArmed = opt.action;
+            clearTimeout(window.__mclaResetTimer);
+            window.__mclaResetTimer = setTimeout(() => { window.__mclaResetArmed = ''; }, 3000);
             showToast('PRESS AGAIN TO CONFIRM RESET');
             return;
           }
           window.__mclaResetArmed = false;
           window.MCLALauncherAPI.emitAction(opt.action || 'rowAction', { tab: tabObj.id, key: opt.key, value: val });
-          showToast(`${mclaOptionLabel(opt.label)}: ${opt.action || 'TRIGGERED'}`);
+
         });
+      }
+      if (opt.disabled) {
+        row.classList.add('is-disabled');
+        if (opt.sub) {
+          const block = row.querySelector('.row-label-block');
+          if (block) {
+            const reason = document.createElement('span');
+            reason.className = 'row-sub-label';
+            reason.textContent = opt.sub;
+            block.appendChild(reason);
+          }
+        }
       }
       attachRowEvents(row, idx);
       screen.appendChild(row);
     });
+    if (tabObj.id === 'controls') mclaUpdateKeyConflicts(document.getElementById('keyConflictWarning'));
   }
 
   if (tabObj.id === 'controls') {
@@ -4104,15 +5051,9 @@ function renderScreen(animDir) {
   renderFooterAndShoulders();
   window.__mclaApplyLock();
 
-  if (window.__mclaHighlightTimer) clearTimeout(window.__mclaHighlightTimer);
-  if (animDir === 'next' || animDir === 'prev') {
-    window.__mclaHighlightTimer = setTimeout(() => {
-      window.__mclaHighlightTimer = null;
-      updateHighlightBar(false);
-    }, 250);
-  } else {
-    requestAnimationFrame(() => updateHighlightBar(false));
-  }
+  hlBar.classList.remove('enter-next', 'enter-prev');
+  if (animClass) hlBar.classList.add(animClass);
+  updateHighlightBar(false);
 }
 
 function prevTab() {
@@ -4135,7 +5076,7 @@ document.getElementById('btnNextTab').addEventListener('click', nextTab);
 function keyNameFromEvent(e) {
   const named = {
     ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
-    Enter: 'Return', NumpadEnter: 'Return', Space: 'Space', Escape: 'Escape',
+    Enter: 'Return', Space: 'Space', Escape: 'Escape',
     Backspace: 'Backspace', Tab: 'Tab', ShiftLeft: 'LShift', ShiftRight: 'RShift',
     ControlLeft: 'LCtrl', ControlRight: 'RCtrl', AltLeft: 'LAlt', AltRight: 'RAlt',
     Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
@@ -4150,6 +5091,11 @@ function keyNameFromEvent(e) {
   return null;
 }
 
+document.addEventListener('pointerdown', (e) => {
+  const listening = window.__mclaListeningRow;
+  if (listening && !listening.contains(e.target)) cancelKeyListening();
+}, true);
+
 document.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) {
     if (e.key === 'Escape') e.target.blur();
@@ -4157,7 +5103,6 @@ document.addEventListener('keydown', (e) => {
   }
   if (window.__mclaListeningRow) {
     e.preventDefault(); e.stopPropagation();
-    if (e.key === 'Escape') { cancelKeyListening(); showToast('KEYBIND CANCELLED'); return; }
     const key = keyNameFromEvent(e);
     if (!key) { showToast('UNSUPPORTED KEY'); return; }
     const row = window.__mclaListeningRow;
@@ -4166,9 +5111,10 @@ document.addEventListener('keydown', (e) => {
     row.classList.remove('key-listening');
     window.__mclaListeningRow = null;
     window.MCLALauncherAPI.emitAction('optionChanged', { tab: window.__mclaListeningTab, key: window.__mclaListeningKey, value: key });
+    mclaUpdateKeyConflicts(document.getElementById('keyConflictWarning'));
     return;
   }
-  if (detectedDevice !== 'pc' && (!activeConfig.controls || activeConfig.controls.prompts === 'AUTO DETECT')) {
+  if (detectedDevice !== 'pc') {
     detectedDevice = 'pc';
     renderFooterAndShoulders();
   }
@@ -4176,16 +5122,25 @@ document.addEventListener('keydown', (e) => {
   const code = e.code || '';
   const isQ = code === 'KeyQ' || k === 'q' || k === 'Q';
   const isE = code === 'KeyE' || k === 'e' || k === 'E';
+  const isS = code === 'KeyS' || k === 's' || k === 'S';
+  const rtlUI = document.documentElement.dir === 'rtl';
   const handled = ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape','Backspace','Tab',' '];
-  if (handled.includes(k) || isQ || isE || isW || isS) { e.preventDefault(); e.stopPropagation(); }
+  if (handled.includes(k) || isQ || isE || isS) { e.preventDefault(); e.stopPropagation(); }
   if (k === 'Tab') { moveSelection(e.shiftKey ? -1 : 1); return; }
-  if (isQ && !e.repeat) prevTab();
-  if (isE && !e.repeat) nextTab();
+  if (isQ && !e.repeat) { if (rtlUI) nextTab(); else prevTab(); }
+  if (isE && !e.repeat) { if (rtlUI) prevTab(); else nextTab(); }
   if (k === 'ArrowUp') moveSelection(-1);
   if (k === 'ArrowDown') moveSelection(1);
-  if (k === 'ArrowLeft' || k === 'ArrowRight') adjustSelected(k === 'ArrowLeft' ? -1 : 1);
+  if (k === 'ArrowLeft' || k === 'ArrowRight') adjustSelected((k === 'ArrowLeft') === rtlUI ? 1 : -1);
   if ((k === 'Enter' || k === ' ') && !e.repeat) activateSelectedRow();
-  if ((k === 'Escape' || k === 'Backspace') && currentTab !== 'main' && !e.repeat) switchTab('main', 'prev');
+  if ((k === 'Escape' || k === 'Backspace') && !e.repeat) {
+    if (currentTab !== 'main') switchTab('main', 'prev');
+    else document.getElementById('btnFootExit')?.click();
+  }
+  if (isS && !e.repeat && currentTab !== 'main') {
+    const defaultsBtn = document.getElementById('btnFootDefaults');
+    if (defaultsBtn) defaultsBtn.click();
+  }
 });
 
 document.getElementById('btnWinMin').addEventListener('click', () => {
@@ -4193,8 +5148,7 @@ document.getElementById('btnWinMin').addEventListener('click', () => {
   showToast('MINIMIZING LAUNCHER...');
 });
 document.getElementById('btnWinClose').addEventListener('click', () => {
-  window.MCLALauncherAPI.emitAction('exitLauncher', null);
-  showToast('CLOSING LAUNCHER...');
+  requestLauncherClose();
 });
 
 initHeaderTabs();
@@ -4204,8 +5158,62 @@ document.body.tabIndex = -1;
 document.body.focus();
 try {
   const wantTab = new URLSearchParams(window.location.search).get('tab');
-  if (wantTab && activeSchema.tabs.some(t => t.id === wantTab)) switchTab(wantTab, 'next');
+  if (wantTab && activeSchema.tabs.some(t => t.id === wantTab)) window.__mclaRequestedTab = wantTab;
 } catch (e) {}
+
+function parseLauncherVersion(tag) {
+  if (typeof tag !== 'string') return null;
+  const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(tag);
+  if (!match) return null;
+  const pre = match[4]?.replace(/^rc(\d+)$/, 'rc.$1').split('.') || [];
+  return { core: match.slice(1, 4).map(Number), pre };
+}
+
+function compareLauncherVersions(a, b) {
+  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return a.core[i] - b.core[i];
+  if (!a.pre.length || !b.pre.length) return Number(!a.pre.length) - Number(!b.pre.length);
+  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
+    const left = a.pre[i], right = b.pre[i];
+    if (left === right) continue;
+    const ln = /^\d+$/.test(left), rn = /^\d+$/.test(right);
+    if (ln && rn) return Number(left) - Number(right);
+    if (ln !== rn) return ln ? -1 : 1;
+    return left < right ? -1 : 1;
+  }
+  return a.pre.length - b.pre.length;
+}
+
+async function checkLauncherUpdate() {
+  if (releaseCheckPending) return;
+  releaseCheckPending = true;
+  showToast('CHECKING GITHUB RELEASES…');
+  try {
+    const current = parseLauncherVersion(launcherReleaseVersion);
+    if (!current) throw new Error('missing local release version');
+    const response = await fetch('https://api.github.com/repos/3bdull4h2008/mcla-launcher/releases?per_page=30', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const releases = await response.json();
+    if (!Array.isArray(releases)) throw new Error('invalid release response');
+    let newest = null;
+    for (const release of releases) {
+      const version = parseLauncherVersion(release?.tag_name);
+      const asset = `mcla-launcher-${release?.tag_name}.zip`;
+      if (!version || release.draft || (!current.pre.length && (release.prerelease || version.pre.length)) ||
+          !Array.isArray(release.assets) || !release.assets.some(file => file?.name === asset)) continue;
+      if (!newest || compareLauncherVersions(version, newest.version) > 0) newest = { version, tag: release.tag_name };
+    }
+    showToast(!newest ? 'NO COMPATIBLE LAUNCHER RELEASE' :
+      compareLauncherVersions(newest.version, current) > 0 ? `UPDATE AVAILABLE: ${newest.tag} • OPEN GITHUB RELEASES` :
+      'LAUNCHER IS UP TO DATE');
+  } catch {
+    showToast('GITHUB CHECK FAILED • TRY AGAIN');
+  } finally {
+    releaseCheckPending = false;
+  }
+}
 
 function emitReadyOnce() {
   if (window.__mclaReadySent) return;

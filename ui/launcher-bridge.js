@@ -12,6 +12,8 @@
  *   - restoreDefaults (triggered on Defaults button)
  *   - browseFiles     (open game directory)
  *   - openLogs        (open run.log)
+ *   - precachePipelines (headless mcla.exe --precache-pipelines; host answers
+ *                       asynchronously with MCLALauncherAPI.setPrecacheStatus)
  *   - minimizeWindow  (minimize host window)
  *   - exitLauncher    (close host window)
   *   - getInstallStatus / chooseInstallSource / runInstall / setInstallLanguage
@@ -56,8 +58,9 @@
 
   global.MCLAHostBridge = {
     buildCliArgs: buildCliArgs,
-    dispatch: function (actionName, schema, config, extra) {
+    dispatch: function (actionName, schema, config, extra, details) {
       const payload = {
+        ...details,
         action: actionName,
         config: config,
         cliArgs: buildCliArgs(schema, config),

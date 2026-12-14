@@ -1,7 +1,12 @@
-param([string]$Tag = 'v1.0.0-rc1')
+param([string]$Tag)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$source = Get-Content -Raw (Join-Path $root 'src/mcla_launcher.cpp')
+if ($source -notmatch 'kLauncherVersion\[\]\s*=\s*"([^"]+)"') { throw 'Could not read the launcher version' }
+$builtTag = 'v' + $Matches[1]
+if (!$Tag) { $Tag = $builtTag }
+if ($Tag -cne $builtTag) { throw "Release tag $Tag must match launcher version $builtTag" }
 $out = Join-Path $root 'out'
 $stage = Join-Path $out 'release-stage'
 $zip = Join-Path $out ("mcla-launcher-$Tag.zip")

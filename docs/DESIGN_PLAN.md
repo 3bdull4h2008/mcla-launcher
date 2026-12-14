@@ -1,6 +1,41 @@
 # MCLA launcher — fidelity plan to the in-game pause menu
 
-Status: **plan only, no implementation yet**. Owner approved a detailed plan before code.
+The current launcher uses the in-game PAUSE and MODES frames as its visual reference.
+The frame follows their perspective, rounded silver outline, dark panel, separated
+footer, three-tab strip and white icons in dashed rings. The home has two launcher
+actions. Q/E, the shoulder buttons and the visible tab icons cycle through the
+launcher screens. Keyboard, Xbox and PlayStation prompts reflect the active input.
+
+For local verification, compare the four panels in `out/visual/retail-fidelity.png`.
+The launcher captures are `out/visual/retail-home.png`, `out/visual/retail-display.png`
+and `out/visual/retail-ar.png`. The in-game source frames are opaque RGB composites.
+Their alpha and the pixels behind the panel would require separate source layers or
+matched background frames.
+
+## Current fidelity pass · 2026-12-02
+
+The implemented launcher matches the PAUSE reference in these scoped areas:
+
+- **Latin rows** use bundled OFL Electrolize
+  (`ui/fonts/electrolize-regular.woff2`). An installed `Dev Gothic` is preferred through
+  `local()`, scaled with `size-adjust: 113%`. The downloaded Dev Gothic specimen has
+  `fsType 2` (embedding not permitted) and is **not** bundled.
+- **Latin titles** use bundled OFL Aldrich (`ui/fonts/aldrich-regular.woff2`).
+- **Arabic** keeps Noto Sans Arabic Bold with its own metrics and RTL stack.
+- **Selection marker** is a 17 x 14 px cyan gradient triangle, mirrored in RTL, with a
+  20 px selected-text offset.
+- **Opener** is a 430 ms linear translation/fade with sampled 15%, 36% and 62%
+  keyframes. Tab exit is 183 ms and tab entry is 250 ms.
+- **Selected tab** uses a static dashed ring plus a 450 ms traveling glow, reversed in RTL.
+
+Evidence is in `out/visual/pause-font-arrow-motion.png`, with the measured opener
+positions/opacities in `out/visual/pause-opener-metrics.json`, the browser assertions
+in `out/visual/geometry-motion.cjs`, and the equal-bar-width selection comparison in
+`out/visual/pause-selection-normalized.png`. Captures use a stubbed WebView bridge and
+synthetic fixtures. Font matching is approximate: the exact in-game font file is not
+identified or hash-verified, and no pixel-identical glyph claim is made.
+
+## Historical design study
 
 ## 1. Reference material already extracted
 
@@ -12,21 +47,25 @@ Source video: `Midnight Club Los Angeles 60fps - RPCS3 Configuration settings Be
 | 2.2 s | `MODES` | full six-row menu, L1/R1 boxes, icon set |
 
 Working crops are in `%TEMP%\opencode\rpc_full\` and `%TEMP%\opencode\rpc_sharp\`.
-`docs/reference_pause_menu.png` is the committed crop from the earlier pass. The plan is to
-replace/extend it with sharpened, full-resolution crops of both frames.
+`docs/reference_pause_menu.png` is the committed crop from the earlier pass.
+`docs/reference_pause_sharp.png` and `docs/reference_modes_sharp.png` are the sharpened
+full-resolution references used by the current comparison.
 
 ## 2. Findings from frame-by-frame analysis
 
 ### 2.1 English font
 
-The original HUD font is **Ooh Bahn Fixed Width** by Benjamin Posch (credited by the MCLA HUD
-port community and the game UI). It is a fixed-width, technical DIN-like face.
+The in-game face was earlier approximated as **Ooh Bahn Fixed Width** by Benjamin Posch.
+That identification is not hash-verified, and the launcher no longer bundles Ooh Bahn.
 
-- Current launcher tries `local('Ooh Bahn')` first, then Bahnschrift, then Saira/Rajdhani.
-- Most machines do not have Ooh Bahn installed, so the fallback is what users see.
-- Licence: **free for personal use only**; commercial use needs the author's licence.
+- Current stack: optional installed `Dev Gothic`, then bundled OFL Electrolize for Latin rows,
+  and bundled OFL Aldrich for Latin titles.
+- The Dev Gothic specimen downloaded for comparison has `fsType 2`; only a locally installed
+  copy can be used, so most machines will see Electrolize.
+- Arabic remains Noto Sans Arabic Bold. Font notices are in `ui/fonts/`.
 
-Decision needed from owner before bundling the actual font file (see open question Q1).
+The comparison in `out/visual/pause-font-arrow-motion.png` records the visible result. It does
+not establish that the original font, its weight or its metrics have been recovered exactly.
 
 ### 2.2 Panel frame
 
@@ -35,7 +74,10 @@ The in-game panel is two visual layers:
 1. **Outer frame** — crisp silver/gray outline, rounded but nearly straight corners, inner shadow.
 2. **Inner panel** — dark translucent fill with a subtle blur of the 3D scene behind it.
 
-Current launcher has a single border with soft translucency, which reads as one blurry layer.
+The launcher now renders an outer silver bezel (`.bezel-outer`) around a translucent inner
+bezel (`.bezel-inner`) and the dark `.hud-screen`; the panel blur is exposed as a launcher
+preference. The reference itself is still an opaque video composite, so only the visible
+layering can be compared.
 
 ### 2.3 Selected tab ring
 
@@ -45,8 +87,9 @@ The frame-diff analysis (21 consecutive 60 fps frames around the active tab) sho
 - a **bright arc/comet travels around it**;
 - the arc changes position while the dash pattern stays fixed.
 
-Current implementation rotates the whole dashed ring. This must change to a static ring plus a
-moving glow overlay. Direction must mirror with RTL.
+Current implementation keeps the dashes static and rotates a masked highlight (`disc-glow`)
+at 450 ms per revolution, reversed under `html[dir="rtl"]`. `out/visual/geometry-motion.cjs`
+checks the stationary ring, the moving glow, RTL reversal and reduced-motion behaviour.
 
 ### 2.4 Header buttons and icons
 
@@ -58,7 +101,10 @@ The game header contains, left→right:
 - checkmark icon inside a dashed ring;
 - `R1` grey shoulder box.
 
-Current launcher has `Q`/`E` prompt SVGs and simple dashed icons, but not the full set.
+The launcher implements that order with pause, gamepad and check icons in dashed rings. On
+keyboard it shows `Q`/`E`; with a detected Xbox or PlayStation pad it shows `LB`/`RB` or
+`L1`/`R1`. The same-copy evidence image shows the PC variant; the console variant is covered
+by the browser smoke test.
 
 ### 2.5 Rows and navigation
 
@@ -69,6 +115,9 @@ Current launcher has `Q`/`E` prompt SVGs and simple dashed icons, but not the fu
 
 ## 3. Implementation phases
 
+Phases A–F are implemented in the working tree. Phase G's commit, push, release upload and
+hash verification are intentionally outside this review pass.
+
 ### Phase A — reference assets
 
 1. Extract clean 1280×720 frames at 1.6 s and 2.2 s with ffmpeg.
@@ -78,19 +127,17 @@ Current launcher has `Q`/`E` prompt SVGs and simple dashed icons, but not the fu
 
 Acceptance: both reference images are committed and viewable.
 
-### Phase B — English font
+### Phase B — Latin typography
 
-1. If owner approves bundling: obtain `OohBahn-Regular.otf`/WOFF2, convert to WOFF2, add to
-   `ui/fonts/ooh-bahn-fixed-width.woff2`, add `@font-face` with `font-display: swap`.
-2. Put `Ooh Bahn Fixed Width` first in the font stack; keep `MCLA_AR` first via `unicode-range`
-   for Arabic so RTL text is unaffected.
-3. If owner does **not** approve bundling: keep `local('Ooh Bahn')` and improve the fallback
-   stack only; document that exact fidelity requires the user-installed font.
-4. Register the new font in `tools/gen_rc.py` and `ensureBundledResources()` so it is embedded
-   in the single executable.
+1. Bundle OFL Electrolize for Latin rows and OFL Aldrich for Latin titles; register both in
+   `tools/gen_rc.py` and `ensureBundledResources()` so they travel inside the single executable.
+2. Prefer an installed `Dev Gothic` via `local()` with `size-adjust: 113%`. The downloaded
+   specimen has `fsType 2` and must not be embedded.
+3. Keep Noto Sans Arabic Bold first in the RTL stack so Arabic metrics are unaffected.
+4. Record the visible comparison without claiming an exact font file or hash.
 
-Acceptance: English text in the launcher matches the reference at the same size; no Arabic
-regression.
+Acceptance: both bundled faces load from the executable, Arabic does not regress, and
+`out/visual/pause-font-arrow-motion.png` shows the same words beside the retail frame.
 
 ### Phase C — two-layer panel
 
@@ -114,16 +161,14 @@ Acceptance: header matches the reference icon order and styling in both LTR and 
 
 ### Phase E — moving glow, static ring
 
-1. Keep the dashed circle static: remove `animation` from `.dash-ring`.
-2. Add a second SVG element (arc) or a CSS `conic-gradient` mask over the same ring:
-   - arc length ~25–35% of circumference;
-   - color yellow-green/white with soft falloff;
-   - rotation `6s linear infinite` (owner to confirm speed/color).
-3. Under `html[dir="rtl"]`, set `animation-direction: reverse` for the glow.
+1. Keep the dashed circle static.
+2. Rotate a masked highlight arc over the same ring at the sampled 450 ms period.
+3. Under `html[dir="rtl"]`, reverse the highlight direction.
 4. Do not rotate the inner icon.
 
-Acceptance: 60 fps frame capture of the launcher shows a stationary dash pattern and a moving
-highlight arc, mirrored in Arabic.
+Acceptance: a 60 fps capture shows a stationary dash pattern and a moving highlight arc,
+mirrored in Arabic. This pass asserts the DOM/animation state; it does not record a new
+60 fps video.
 
 ### Phase F — rows, footer, full RTL sweep
 
@@ -135,22 +180,30 @@ highlight arc, mirrored in Arabic.
 
 ### Phase G — delivery
 
-1. `node --check` on the inline script.
-2. `build.bat`, `--selftest`, fresh-directory install test.
-3. Commit named paths, push, upload the single-file release asset, verify SHA-256.
+1. Compile the extracted inline scripts and compare the embedded `MCLA_DEFAULT_SCHEMA` with
+   `ui/launcher.schema.json`.
+2. Run `build.bat`, a fresh `--selftest`, `out/visual/geometry-motion.cjs`,
+   `out/visual/smoke.cjs`, the isolated `out/visual/native.ps1`, and the scratch ISO preflight.
+3. Commit, push, upload and hash verification are outside this review pass.
 
 ## 4. Open questions for the owner
 
-- **Q1 — Ooh Bahn licence:** bundle the personal-use-only font in a public repo, or rely on
-  `local('Ooh Bahn')` and document it?
-- **Q2 — Glow colour/speed:** exact colour and rotation period; owner said "see the frame", so
-  default is sampled from the video unless overridden.
-- **Q3 — Shoulder labels:** show `L1/R1` like the game, or keep `Q/E` with the game-style box?
-- **Q4 — Reference set:** sharpen both frames or keep the committed crop as legacy?
+- **Q1 — Ooh Bahn licence (resolved):** do not bundle it. Use OFL Electrolize and Aldrich and
+  an optional local Dev Gothic.
+- **Q2 — Glow colour/speed (resolved):** 450 ms sampled from the reference; the launcher exposes
+  a speed preference.
+- **Q3 — Shoulder labels (resolved):** show `Q`/`E` on keyboard and `LB`/`RB` or `L1`/`R1` when a
+  standard-mapped pad is active, inside the game-style box.
+- **Q4 — Reference set (resolved for this pass):** the fresh controlled comparison replaces the
+  stale opener row in `out/visual/pause-font-arrow-motion.png`; the sharpened retail crops remain
+  the reference.
 
 ## 5. Risks
 
-- Bundling Ooh Bahn may violate its personal-use-only licence in a public repository.
+- The Dev Gothic specimen has `fsType 2`; embedding it would violate the font's permissions. It
+  stays a `local()` preference only.
+- The original font file is not hash-verified. Electrolize/Aldrich are close visible substitutes,
+  not a proven glyph-for-glyph match.
 - Heavy backdrop blur costs GPU time in WebView2; keep blur radius small and measure.
-- Arabic `Noto Sans Arabic` and English `Ooh Bahn` must not affect each other; enforce with
-  `unicode-range` and test both directions.
+- Arabic `Noto Sans Arabic` and the Latin stack must not affect each other; keep the Arabic face
+  first under RTL and test both directions.

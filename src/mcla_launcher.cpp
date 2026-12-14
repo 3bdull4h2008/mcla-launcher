@@ -1,8 +1,14 @@
 ﻿
 
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
+#ifndef UNICODE
 #define UNICODE
+#endif
+#ifndef _UNICODE
 #define _UNICODE
+#endif
 #include <windows.h>
 #include <dwmapi.h>
 #pragma comment(lib, "dwmapi.lib")
@@ -26,6 +32,12 @@
 #include <filesystem>
 #include <map>
 #include <set>
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include "career_save.h"
 #include "wv2/WebView2.h"
 #include "generated_settings_contract.h"
 #include "iso_manifest.h"
@@ -40,12 +52,14 @@ static UINT   g_dpi = 96;
 static double g_zoom = 1.0;
 static int    g_exit = 0;
 static HWND       g_hwnd = nullptr;
-static std::wstring g_dir, g_uiDir, g_gameDir, g_cacheDir, g_mclaExe, g_ini;
+static std::wstring g_dir, g_uiDir, g_gameDir, g_cacheDir, g_mclaExe, g_larecompExe, g_ini;
+static bool g_larecompMode = false;
 static ComPtr<ICoreWebView2Controller> g_controller;
 static ComPtr<ICoreWebView2>           g_web;
 static const wchar_t kOrigin[] = L"https://mcla.launcher/";
 static const wchar_t kRuntimeUrl[] = L"https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 static const char kInstallVersion[] = "1.0.0-rc1";
+static const char kLauncherVersion[] = "1.0.0-rc1";
 static const wchar_t kEngineUrl[] = L"https://github.com/3bdull4h2008/MCLArecomp_native/releases/download/engine-v1/mcla.exe";
 static const char kEngineSha256[] = "9abb0b72d5627edd6f982f49c5637a0ea25b18a50ef00be01f96c2cdd1869386";
 struct EngineFile { const wchar_t* name; const wchar_t* url; const char* sha; };
@@ -63,6 +77,30 @@ static bool g_windowDrag = true;
 static std::string slurp(const std::wstring& p);
 static void eval(const std::string& js);
 static void cleanupDevFiles(const std::wstring& gameDir);
+static bool resetKeymap();
+static bool saveImportSelfTest(const std::wstring& root);
+static std::wstring buildChildEnv();
+
+// Headless pipeline precache contract (definitions live beside launchGame).
+static const char kPrecacheFlag[] = "--precache-pipelines";
+static const char kPrecacheContract[] = "MCLA-PSO-PRECACHE-CLI-v1";
+enum class PrecacheState { Checking, Running, Done, Incomplete, Timeout, Unsupported, Missing, Failed, Busy };
+struct PrecacheRun { bool spawned = false; bool timedOut = false; DWORD exitCode = 1; };
+using PrecacheRunner = std::function<PrecacheRun(const std::wstring&, const std::wstring&, const std::wstring&, const std::wstring&, DWORD)>;
+struct PrecacheReport {
+    PrecacheState state = PrecacheState::Failed;
+    bool launched = false;
+    DWORD exitCode = 0;
+    std::string detail;
+};
+static bool engineSupportsPrecache(const std::wstring& exe);
+static PrecacheRun runEngineHeadless(const std::wstring& exe, const std::wstring& args,
+                                     const std::wstring& cwd, const std::wstring& env, DWORD timeoutMs);
+static PrecacheReport precachePipelinesBlocking(const std::wstring& exe, const std::wstring& cwd,
+                                                const std::wstring& env, DWORD timeoutMs,
+                                                const PrecacheRunner& runner);
+static std::string precacheStatusJs(const PrecacheReport& r);
+static void startPrecachePipelines();
 static std::string normalizeLang(const std::string& v) {
     if (v == "ar" || v == "fr" || v == "es" || v == "de" || v == "it") return v;
     return "en";
@@ -73,6 +111,12 @@ static std::wstring dirOf(const std::wstring& p) {
     return i == std::wstring::npos ? L"" : p.substr(0, i);
 }
 static bool exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+static bool samePath(const std::wstring& a, const std::wstring& b) {
+    wchar_t fa[MAX_PATH] = {}, fb[MAX_PATH] = {};
+    if (!GetFullPathNameW(a.c_str(), MAX_PATH, fa, nullptr) ||
+        !GetFullPathNameW(b.c_str(), MAX_PATH, fb, nullptr)) return false;
+    return _wcsicmp(fa, fb) == 0;
+}
 static bool writeResource(HMODULE mod, int id, const std::wstring& path) {
     HRSRC r = FindResourceW(mod, MAKEINTRESOURCE(id), RT_RCDATA);
     if (!r) return false;
@@ -109,8 +153,12 @@ static std::wstring ensureBundledResources(HMODULE mod) {
     writeResource(mod, 8, ui + L"\\fonts\\saira-700.woff2");
     writeResource(mod, 10, ui + L"\\fonts\\noto-sans-arabic-700.woff2");
     writeResource(mod, 11, ui + L"\\fonts\\OFL-NotoSansArabic.txt");
-    writeResource(mod, 12, ui + L"\\fonts\\ooh-bahn-fixed-width.woff2");
-    writeResource(mod, 13, ui + L"\\fonts\\OOH_BAHN_NOTICE.txt");
+    writeResource(mod, 12, ui + L"\\fonts\\electrolize-regular.woff2");
+    writeResource(mod, 13, ui + L"\\fonts\\aldrich-regular.woff2");
+    writeResource(mod, 14, ui + L"\\fonts\\OFL-Electrolize.txt");
+    writeResource(mod, 15, ui + L"\\fonts\\OFL-Aldrich.txt");
+    writeResource(mod, 16, ui + L"\\larecomp-expr.js");
+    writeResource(mod, 17, ui + L"\\larecomp-adapter.js");
     writeResource(mod, 9, webview + L"\\WebView2Loader.dll");
     return webview;
 }
@@ -217,6 +265,8 @@ static std::string tomlToJson(const std::wstring& gameDir = g_gameDir, const std
 
             if (jsonMap.find(k) == jsonMap.end()) jsonMap[k] = valStr;
             if (!cvar.empty() && jsonMap.find(cvar) == jsonMap.end()) jsonMap[cvar] = valStr;
+            if (k == "MCLA_NO_RENDER_2STAGE" && !jsonMap.count("mcla_render_2stage"))
+                jsonMap["mcla_render_2stage"] = v == "1" ? "false" : "true";
         }
         if (!winW.empty() && !winH.empty() && jsonMap.find("resolution_preset") == jsonMap.end()) {
             jsonMap["resolution_preset"] = "\"" + jesc(winW + "x" + winH) + "\"";
@@ -362,6 +412,46 @@ static bool sha256OfFile(const std::wstring& path, std::string& hex) {
     out[64] = 0; hex = out; return true;
 }
 
+struct HashCacheEntry {
+    unsigned long long size = 0;
+    FILETIME mtime{};
+    std::string hash;
+};
+static std::map<std::wstring, HashCacheEntry> g_hashCache;
+
+static bool fileStamp(const std::wstring& path, unsigned long long& size, FILETIME& mtime) {
+    WIN32_FILE_ATTRIBUTE_DATA fad{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fad) ||
+        (fad.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+    size = (static_cast<unsigned long long>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+    mtime = fad.ftLastWriteTime;
+    return true;
+}
+
+// Repeated checkInstall() calls (settings writes) reuse a hash only while the
+// file's size and last-write stamp are unchanged. Startup, launch, install and
+// marker writes pass force=true and always rehash.
+static bool sha256OfFileCached(const std::wstring& path, std::string& hex, bool force = false) {
+    unsigned long long size = 0;
+    FILETIME mtime{};
+    if (!fileStamp(path, size, mtime)) { g_hashCache.erase(path); return false; }
+    if (!force) {
+        const auto it = g_hashCache.find(path);
+        if (it != g_hashCache.end() && it->second.size == size &&
+            CompareFileTime(&it->second.mtime, &mtime) == 0) {
+            hex = it->second.hash;
+            return true;
+        }
+    }
+    if (!sha256OfFile(path, hex)) { g_hashCache.erase(path); return false; }
+    HashCacheEntry entry;
+    entry.size = size;
+    entry.mtime = mtime;
+    entry.hash = hex;
+    g_hashCache[path] = entry;
+    return true;
+}
+
 static void dirFingerprint(const std::wstring& dir, unsigned long long& count, unsigned long long& bytes,
                            bool excludeMods = false) {
     std::wstring pattern = dir + L"\\*";
@@ -388,19 +478,38 @@ struct InstallCheck {
     std::string hashesJson;
 };
 
-static InstallCheck checkInstall(const std::wstring& gameDir, const std::wstring& uiDir) {
+static bool engineFilePinned(const EngineFile& f) {
+    // mcla.exe is recorded by its actual marker hash so local/dev builds remain
+    // usable. The runtime DLLs must match the pinned release contract.
+    return wcscmp(f.name, L"mcla.exe") != 0;
+}
+
+static InstallCheck checkInstallImpl(const std::wstring& gameDir, const std::wstring& uiDir,
+                                     const EngineFile* engineFiles, size_t engineFileCount,
+                                     bool forceHash) {
     InstallCheck r;
     (void)uiDir;
     std::string hashes = "{";
     size_t hashCount = 0;
     bool allFiles = true;
-    std::string exeHash;
-    if (sha256OfFile(gameDir + L"\\mcla.exe", exeHash)) {
-        hashes += "\"mcla.exe\":\"" + exeHash + "\"";
-        ++hashCount;
-    } else {
-        r.missing.push_back("mcla.exe");
-        allFiles = false;
+    std::map<std::string, std::string> actualHashes;
+    for (size_t i = 0; i < engineFileCount; ++i) {
+        const EngineFile& f = engineFiles[i];
+        const std::string name = narrow(f.name);
+        std::string hash;
+        if (!sha256OfFileCached(gameDir + L"\\" + f.name, hash, forceHash)) {
+            r.missing.push_back(name + " (missing)");
+            allFiles = false;
+            continue;
+        }
+        actualHashes[name] = hash;
+        if (engineFilePinned(f) && hash != f.sha) {
+            r.missing.push_back("hash mismatch: " + name);
+            allFiles = false;
+            continue;
+        }
+        if (hashCount++) hashes += ",";
+        hashes += "\"" + name + "\":\"" + hash + "\"";
     }
     const DWORD configAttributes = GetFileAttributesW((gameDir + L"\\cache\\mcla.toml").c_str());
     if (configAttributes == INVALID_FILE_ATTRIBUTES || (configAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
@@ -431,6 +540,24 @@ static InstallCheck checkInstall(const std::wstring& gameDir, const std::wstring
     for (const auto& kv : expected.obj) {
         const JVal* got = hs ? jget(*hs, kv.first.c_str()) : nullptr;
         if (got && got->type == JVal::STR && got->s == kv.second.s) continue;
+        // A pre-DLL marker (or a marker with a stale DLL hash) is repairable
+        // only when the actual file still matches the pinned contract. The
+        // marker alone never makes a dependency ready.
+        const auto actual = actualHashes.find(kv.first);
+        bool refreshable = false;
+        if (actual != actualHashes.end() && kv.first != "mcla.exe") {
+            for (size_t i = 0; i < engineFileCount; ++i) {
+                if (narrow(engineFiles[i].name) == kv.first && engineFilePinned(engineFiles[i]) &&
+                    actual->second == engineFiles[i].sha) {
+                    refreshable = true;
+                    break;
+                }
+            }
+        }
+        if (refreshable) {
+            r.markerNeedsRefresh = true;
+            continue;
+        }
         if (got && got->type == JVal::STR && kv.first == "game_data" && jget(*hs, "cache/mcla.toml")) {
             unsigned long long files = 0, bytes = 0;
             dirFingerprint(gameDir + L"\\game_data", files, bytes);
@@ -446,13 +573,24 @@ static InstallCheck checkInstall(const std::wstring& gameDir, const std::wstring
     return r;
 }
 
-static bool writeReadyMarker(const std::wstring& gameDir, const std::wstring& uiDir) {
-    InstallCheck c = checkInstall(gameDir, uiDir);
+static InstallCheck checkInstall(const std::wstring& gameDir, const std::wstring& uiDir, bool forceHash = false) {
+    return checkInstallImpl(gameDir, uiDir, kEngineFiles, _countof(kEngineFiles), forceHash);
+}
+
+static bool writeReadyMarkerImpl(const std::wstring& gameDir, const std::wstring& uiDir,
+                                 const EngineFile* engineFiles, size_t engineFileCount,
+                                 bool forceHash = true) {
+    InstallCheck c = checkInstallImpl(gameDir, uiDir, engineFiles, engineFileCount, forceHash);
     if (!c.complete) return false;
     char stamp[32]; time_t now = time(nullptr);
-    strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
+    std::tm tm{}; gmtime_s(&tm, &now);
+    strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%SZ", &tm);
     const std::string body = "{\"version\":\"" + std::string(kInstallVersion) + "\",\"created\":\"" + stamp + "\",\"hashes\":" + c.hashesJson + "}\r\n";
     return writeFileAtomic(gameDir + kReadyRel, body);
+}
+
+static bool writeReadyMarker(const std::wstring& gameDir, const std::wstring& uiDir, bool forceHash = true) {
+    return writeReadyMarkerImpl(gameDir, uiDir, kEngineFiles, _countof(kEngineFiles), forceHash);
 }
 
 static bool adoptExistingInstall(const std::wstring& gameDir, const std::wstring& uiDir) {
@@ -471,8 +609,9 @@ static bool adoptExistingInstall(const std::wstring& gameDir, const std::wstring
     return writeReadyMarker(gameDir, uiDir);
 }
 
-static std::string installStatusJson(const std::wstring& gameDir, const std::wstring& uiDir) {
-    InstallCheck c = checkInstall(gameDir, uiDir);
+static std::string installStatusJson(const std::wstring& gameDir, const std::wstring& uiDir, bool forceHash = true) {
+    if (g_larecompMode) return std::string("{\"ready\":true,\"complete\":true,\"version\":\"") + kInstallVersion + "\",\"missing\":[]}";
+    InstallCheck c = checkInstall(gameDir, uiDir, forceHash);
     std::string s = "{\"ready\":" + std::string(c.markerValid ? "true" : "false") + ",\"complete\":" + std::string(c.complete ? "true" : "false") + ",\"version\":\"" + kInstallVersion + "\",\"missing\":[";
     for (size_t i = 0; i < c.missing.size(); ++i) { if (i) s += ","; s += "\"" + jesc(c.missing[i]) + "\""; }
     s += "]}";
@@ -501,7 +640,16 @@ static bool copyTree(const std::wstring& from, const std::wstring& to, std::stri
     return ok;
 }
 
-static bool ensureEngine(const std::wstring& gameDir, std::string& error) {
+static HRESULT downloadEngineAsset(const wchar_t* url, const wchar_t* destination) {
+    return URLDownloadToFileW(nullptr, url, destination, 0, nullptr);
+}
+
+static bool ensureEngine(const std::wstring& gameDir, std::string& error,
+                         HRESULT (*download)(const wchar_t*, const wchar_t*) = downloadEngineAsset) {
+    std::vector<std::pair<std::wstring, std::wstring>> staged;
+    const auto discardStaged = [&] {
+        for (const auto& file : staged) DeleteFileW(file.first.c_str());
+    };
     int done = 0;
     for (const auto& f : kEngineFiles) {
         const std::wstring target = gameDir + L"\\" + f.name;
@@ -509,40 +657,82 @@ static bool ensureEngine(const std::wstring& gameDir, std::string& error) {
         if (exists(target) && sha256OfFile(target, hash) && hash == f.sha) { ++done; continue; }
         const std::wstring tmp = target + L".download";
         DeleteFileW(tmp.c_str());
+        staged.emplace_back(tmp, target);
         eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setInstallProgress){window.MCLALauncherAPI.setInstallProgress(" +
              std::to_string(10 + done * 15) + ",'copy')}");
-        HRESULT hr = URLDownloadToFileW(nullptr, f.url, tmp.c_str(), 0, nullptr);
-        if (FAILED(hr) || !exists(tmp)) { error = std::string("download failed: ") + narrow(f.name); DeleteFileW(tmp.c_str()); return false; }
+        const HRESULT hr = download(f.url, tmp.c_str());
+        if (FAILED(hr) || !exists(tmp)) {
+            error = std::string("download failed: ") + narrow(f.name);
+            discardStaged();
+            return false;
+        }
         hash.clear();
         if (!sha256OfFile(tmp, hash) || hash != f.sha) {
             error = std::string("hash mismatch: ") + narrow(f.name);
-            DeleteFileW(tmp.c_str());
-            return false;
-        }
-        if (!MoveFileExW(tmp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-            error = std::string("install failed: ") + narrow(f.name);
+            discardStaged();
             return false;
         }
         ++done;
     }
+    for (const auto& file : staged) {
+        if (!MoveFileExW(file.first.c_str(), file.second.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            error = "install failed: " + narrow(std::filesystem::path(file.second).filename().wstring());
+            discardStaged();
+            return false;
+        }
+    }
     return true;
+}
+
+static bool verifyIsoLayout(HANDLE file, std::string& error) {
+    const auto matchesAt = [&](long long offset, std::string_view expected) {
+        LARGE_INTEGER position{};
+        position.QuadPart = offset;
+        char bytes[8]{};
+        const DWORD size = static_cast<DWORD>(expected.size());
+        DWORD read = 0;
+        return SetFilePointerEx(file, position, nullptr, FILE_BEGIN) &&
+            ReadFile(file, bytes, size, &read, nullptr) && read == size &&
+            std::string_view(bytes, read) == expected;
+    };
+    if (!matchesAt(0x8001, "CD001")) { error = "not an ISO9660 image"; return false; }
+    LARGE_INTEGER length{};
+    if (!GetFileSizeEx(file, &length)) { error = "cannot read ISO size"; return false; }
+    for (const auto& entry : kMclaIsoManifest) {
+        if (entry.offset < 0 || entry.size <= 0 || entry.size > length.QuadPart ||
+            entry.offset > length.QuadPart - entry.size) {
+            error = std::string("ISO entry out of range: ") + entry.name;
+            return false;
+        }
+        const std::string_view name = entry.name;
+        std::string_view signature;
+        if (name == "default.xex") signature = "XEX2";
+        else if (name.size() >= 4 && name.substr(name.size() - 4) == ".rpf") signature = "RPF3";
+        if (!signature.empty() && !matchesAt(entry.offset, signature)) {
+            error = std::string("unexpected ISO entry signature: ") + entry.name;
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool verifyIso(const std::wstring& iso, std::string& error) {
+    HANDLE file = CreateFileW(iso.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) { error = "cannot open ISO"; return false; }
+    const bool valid = verifyIsoLayout(file, error);
+    CloseHandle(file);
+    return valid;
 }
 
 static bool extractIso(const std::wstring& iso, const std::wstring& gameDir, std::string& error) {
     HANDLE h = CreateFileW(iso.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) { error = "cannot open ISO"; return false; }
-    LARGE_INTEGER magicPos{}; magicPos.QuadPart = 0x8001;
-    char magic[8] = {}; DWORD got = 0;
-    if (!SetFilePointerEx(h, magicPos, nullptr, FILE_BEGIN) || !ReadFile(h, magic, 5, &got, nullptr) || got != 5 || memcmp(magic, "CD001", 5) != 0) {
-        CloseHandle(h); error = "not an ISO9660 image"; return false;
-    }
-    LARGE_INTEGER end{}; GetFileSizeEx(h, &end);
+    if (!verifyIsoLayout(h, error)) { CloseHandle(h); return false; }
     const std::wstring dataDir = gameDir + L"\\game_data";
     SHCreateDirectoryExW(nullptr, dataDir.c_str(), nullptr);
     bool ok = true;
     for (int i = 0; i < kMclaIsoManifestCount && ok; ++i) {
         const MclaIsoEntry& e = kMclaIsoManifest[i];
-        if (e.offset < 0 || e.offset + e.size > end.QuadPart) { error = std::string("ISO entry out of range: ") + e.name; ok = false; break; }
         LARGE_INTEGER pos{}; pos.QuadPart = e.offset;
         if (!SetFilePointerEx(h, pos, nullptr, FILE_BEGIN)) { error = std::string("seek failed: ") + e.name; ok = false; break; }
         std::wstring out = dataDir + L"\\" + widen(e.name);
@@ -568,51 +758,103 @@ static bool extractIso(const std::wstring& iso, const std::wstring& gameDir, std
     return true;
 }
 
-static bool runInstall(const std::wstring& src, const std::wstring& gameDir, const std::wstring& uiDir, std::string& error) {
+static bool validateFolderRuntime(const std::wstring& src, const std::wstring& gameDir,
+                                  const EngineFile* engineFiles, size_t engineFileCount,
+                                  std::string& error) {
+    for (size_t i = 0; i < engineFileCount; ++i) {
+        const EngineFile& f = engineFiles[i];
+        if (!engineFilePinned(f)) continue;
+        const std::wstring source = src + L"\\" + f.name;
+        const std::wstring target = gameDir + L"\\" + f.name;
+        unsigned long long size = 0;
+        FILETIME mtime{};
+        const bool hasSource = fileStamp(source, size, mtime);
+        const std::wstring& candidate = hasSource ? source : target;
+        std::string hash;
+        const std::string name = narrow(f.name);
+        if (!sha256OfFileCached(candidate, hash, true)) {
+            error = "missing runtime file: " + name +
+                (hasSource ? " (source)" : " (source and destination)");
+            return false;
+        }
+        if (hash != f.sha) {
+            error = "hash mismatch: " + name + (hasSource ? " (source)" : " (destination)");
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool runInstall(const std::wstring& src, const std::wstring& gameDir, const std::wstring& uiDir, std::string& error,
+                       const EngineFile* engineFiles = kEngineFiles, size_t engineFileCount = _countof(kEngineFiles)) {
     if (!g_isoPath.empty()) {
+        if (!verifyIso(g_isoPath, error)) return false;
         if (!ensureEngine(gameDir, error)) return false;
         if (!extractIso(g_isoPath, gameDir, error)) return false;
-        if (!writeReadyMarker(gameDir, uiDir)) { error = "verification failed; ready marker was not created"; return false; }
+        if (!writeReadyMarkerImpl(gameDir, uiDir, engineFiles, engineFileCount)) { error = "verification failed; ready marker was not created"; return false; }
         cleanupDevFiles(gameDir);
         return true;
     }
     if (src.empty()) {
-        if (!writeReadyMarker(gameDir, uiDir)) { error = "game files are incomplete"; return false; }
+        if (!writeReadyMarkerImpl(gameDir, uiDir, engineFiles, engineFileCount)) { error = "game files are incomplete"; return false; }
         return true;
     }
     if (!exists(src)) { error = "install source folder not found"; return false; }
-    std::error_code dirError;
-    std::filesystem::create_directories(gameDir, dirError);
-    if (dirError) { error = "cannot create game folder: " + dirError.message(); return false; }
+    // Validate every effective runtime DLL before creating or replacing anything.
+    if (!validateFolderRuntime(src, gameDir, engineFiles, engineFileCount, error)) return false;
+    const bool sameDir = samePath(src, gameDir);
     int files = 0;
-    const std::wstring filesToCopy[] = { L"mcla.exe", L"mcla.toml" };
-    for (const auto& f : filesToCopy) {
-        if (exists(src + L"\\" + f) && !CopyFileW((src + L"\\" + f).c_str(), (gameDir + L"\\" + f).c_str(), FALSE)) {
-            error = "copy failed: " + narrow(f); return false;
+    if (!sameDir) {
+        std::error_code dirError;
+        std::filesystem::create_directories(gameDir, dirError);
+        if (dirError) { error = "cannot create game folder: " + dirError.message(); return false; }
+        const std::wstring filesToCopy[] = { L"mcla.exe", L"mcla.toml" };
+        for (const auto& f : filesToCopy) {
+            const std::wstring source = src + L"\\" + f;
+            const std::wstring target = gameDir + L"\\" + f;
+            if (!samePath(source, target) && exists(source) && !CopyFileW(source.c_str(), target.c_str(), FALSE)) {
+                error = "copy failed: " + narrow(f); return false;
+            }
+            ++files;
         }
-        ++files;
-    }
-    if (exists(src + L"\\cache\\mcla.toml")) {
-        CreateDirectoryW((gameDir + L"\\cache").c_str(), nullptr);
-        if (!CopyFileW((src + L"\\cache\\mcla.toml").c_str(), (gameDir + L"\\cache\\mcla.toml").c_str(), FALSE)) { error = "copy failed: cache/mcla.toml"; return false; }
-        ++files;
-    }
-    const std::wstring trees[] = { L"content", L"game_data", L"launcher\\ui" };
-    const std::wstring dest[] = { gameDir + L"\\content", gameDir + L"\\game_data", uiDir };
-    for (size_t i = 0; i < 3; ++i) {
-        const std::wstring source = src + L"\\" + trees[i];
-        if (!exists(source)) continue;
-        std::filesystem::create_directories(dest[i], dirError);
-        if (dirError) { error = "cannot create install folder: " + dirError.message(); return false; }
-        if (!copyTree(source, dest[i], error, files)) return false;
+        if (exists(src + L"\\cache\\mcla.toml")) {
+            CreateDirectoryW((gameDir + L"\\cache").c_str(), nullptr);
+            if (!samePath(src + L"\\cache\\mcla.toml", gameDir + L"\\cache\\mcla.toml") &&
+                !CopyFileW((src + L"\\cache\\mcla.toml").c_str(), (gameDir + L"\\cache\\mcla.toml").c_str(), FALSE)) {
+                error = "copy failed: cache/mcla.toml"; return false;
+            }
+            ++files;
+        }
+        // Reuse the pinned contract for the DLL copy list. Validation above
+        // already accepted the source file or the retained destination.
+        for (size_t i = 0; i < engineFileCount; ++i) {
+            const EngineFile& f = engineFiles[i];
+            if (!engineFilePinned(f)) continue;
+            const std::wstring source = src + L"\\" + f.name;
+            const std::wstring target = gameDir + L"\\" + f.name;
+            unsigned long long size = 0;
+            FILETIME mtime{};
+            if (!fileStamp(source, size, mtime) || samePath(source, target)) continue;
+            if (!CopyFileW(source.c_str(), target.c_str(), FALSE)) { error = "copy failed: " + narrow(f.name); return false; }
+            ++files;
+        }
+        const std::wstring trees[] = { L"content", L"game_data", L"launcher\\ui" };
+        const std::wstring dest[] = { gameDir + L"\\content", gameDir + L"\\game_data", uiDir };
+        for (size_t i = 0; i < 3; ++i) {
+            const std::wstring source = src + L"\\" + trees[i];
+            if (!exists(source)) continue;
+            std::filesystem::create_directories(dest[i], dirError);
+            if (dirError) { error = "cannot create install folder: " + dirError.message(); return false; }
+            if (!copyTree(source, dest[i], error, files)) return false;
+        }
     }
     eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setInstallProgress){window.MCLALauncherAPI.setInstallProgress(100,'verify')}");
-    if (!writeReadyMarker(gameDir, uiDir)) { error = "verification failed; ready marker was not created"; return false; }
+    if (!writeReadyMarkerImpl(gameDir, uiDir, engineFiles, engineFileCount)) { error = "verification failed; ready marker was not created"; return false; }
     cleanupDevFiles(gameDir);
     return true;
 }
 
-static void writeIniEnv(const std::wstring& iniPath, const std::vector<std::pair<std::string, std::string>>& envSets) {
+static bool writeIniEnv(const std::wstring& iniPath, const std::vector<std::pair<std::string, std::string>>& envSets) {
     std::vector<std::string> lines;
     if (exists(iniPath)) {
         std::ifstream in(iniPath);
@@ -665,11 +907,12 @@ static void writeIniEnv(const std::wstring& iniPath, const std::vector<std::pair
     }
     std::string iniBuf;
     for (const auto& line : lines) { iniBuf += line; iniBuf += "\r\n"; }
-    writeFileAtomic(iniPath, iniBuf);
+    return writeFileAtomic(iniPath, iniBuf);
 }
 
-static void writeToml(const JVal& root, const std::wstring& ini, const std::wstring& tomlPath) {
-    if (root.type != JVal::OBJ) return;
+static bool writeToml(const JVal& root, const std::wstring& ini, const std::wstring& tomlPath) {
+    if (root.type != JVal::OBJ) return false;
+    std::wstring resolution;
     std::vector<std::pair<std::string, std::string>> sets, envSets;
     for (auto& sec : root.obj) {
         if (sec.second.type != JVal::OBJ) continue;
@@ -677,9 +920,14 @@ static void writeToml(const JVal& root, const std::wstring& ini, const std::wstr
             if (kv.second.type == JVal::OBJ || kv.second.type == JVal::ARR) continue;
             std::string val = kv.second.s;
             bool isStr = kv.second.type == JVal::STR;
-            if (val == "true") val = "1";
-            else if (val == "false") val = "0";
-            if (kv.first == "mcla_adaptive_triggers") continue;
+            if (!isStr && val == "true") val = "1";
+            else if (!isStr && val == "false") val = "0";
+            if (kv.first == "mcla_adaptive_triggers" || kv.first == "graphics_preset" || kv.first == "control_preset") continue;
+            if (kv.first == "mcla_fps") {
+                if (val == "uncapped") val = "0";
+                if (val.empty() || (val != "-1" && (val.size() > 3 || val.find_first_not_of("0123456789") != std::string::npos))) continue;
+                isStr = false;
+            }
             if (val == "null" || val.empty()) {
                 static const std::map<std::string, std::string> defs = {
                     {"mcla_left_stick_deadzone","24"},{"mcla_right_stick_deadzone","24"},
@@ -701,12 +949,15 @@ static void writeToml(const JVal& root, const std::wstring& ini, const std::wstr
                 if (kGeneratedEnvOk.count(k)) envSets.push_back({ k, val });
             } else {
                 if (kv.first == "mcla_hud_scale") envSets.push_back({ "MCLA_HUD_SCALE", val });
+                if (kv.first == "mcla_texture_cache_soft_mb") envSets.push_back({ "MCLA_TEXTURE_CACHE_SOFT_MB", val });
+                if (kv.first == "mcla_texture_cache_hard_mb") envSets.push_back({ "MCLA_TEXTURE_CACHE_HARD_MB", val });
+                if (kv.first == "mcla_render_2stage") envSets.push_back({ "MCLA_NO_RENDER_2STAGE", val == "1" ? "0" : "1" });
                 if (kv.first == "mcla_ambient_occlusion") envSets.push_back({ "MCLA_AMBIENT_OCCLUSION", val });
                 else if (kv.first == "mcla_shadows") envSets.push_back({ "MCLA_SHADOWS", val });
                 else if (kv.first == "resolution_scale") envSets.push_back({ "MCLA_RENDER_SCALE", val });
                 else if (kv.first == "vsync") envSets.push_back({ "MCLA_VSYNC", (val == "true" || val == "1") ? "1" : "0" });
                 if (kv.first == "mcla_fps") {
-                    std::string fval = (val == "-1" || val == "uncapped") ? "0" : val;
+                    std::string fval = val == "-1" ? "0" : val;
                     envSets.push_back({ "MCLA_FPS_CAP", fval });
                 }
                 if (kv.first == "display_mode") {
@@ -718,7 +969,7 @@ static void writeToml(const JVal& root, const std::wstring& ini, const std::wstr
             }
 
             if (kv.first == "resolution_preset") {
-                WritePrivateProfileStringW(L"launcher", L"res", widen(val).c_str(), ini.c_str());
+                resolution = widen(val);
                 continue;
             }
             std::string tomlKey = kv.first;
@@ -729,9 +980,11 @@ static void writeToml(const JVal& root, const std::wstring& ini, const std::wstr
         }
     }
 
-    if (!envSets.empty()) writeIniEnv(ini, envSets);
-
-    if (sets.empty()) return;
+    const auto saveStartupSettings = [&] {
+        if (!envSets.empty() && !writeIniEnv(ini, envSets)) return false;
+        return resolution.empty() || WritePrivateProfileStringW(L"launcher", L"res", resolution.c_str(), ini.c_str());
+    };
+    if (sets.empty()) return saveStartupSettings();
     std::ifstream in(tomlPath);
     std::vector<std::string> lines;
     std::string l;
@@ -753,17 +1006,19 @@ static void writeToml(const JVal& root, const std::wstring& ini, const std::wstr
             if (tomlKeyOf(lines[n]) == kv.first) {
                 lines[n] = kv.second;
                 found = true;
-                break;
             }
         }
         if (!found) {
             lines.insert(lines.begin() + hdr, kv.second);
             hdr++;
         }
+        lines.erase(std::remove_if(lines.begin() + hdr, lines.end(), [&](const std::string& line) {
+            return tomlKeyOf(line) == kv.first;
+        }), lines.end());
     }
     std::string tomlBuf;
     for (auto& line : lines) { tomlBuf += line; tomlBuf += "\r\n"; }
-    writeFileAtomic(tomlPath, tomlBuf);
+    return writeFileAtomic(tomlPath, tomlBuf) && saveStartupSettings();
 }
 
 static std::string slurp(const std::wstring& p){ std::ifstream f(p,std::ios::binary); std::stringstream ss; ss<<f.rdbuf(); return ss.str(); }
@@ -792,7 +1047,7 @@ static int selfTest(){
     std::wstring gdir = std::wstring(tmp) + L"mcla_st_game", cdir = gdir + L"\\cache";
     CreateDirectoryW(gdir.c_str(), nullptr); CreateDirectoryW(cdir.c_str(), nullptr);
     { std::ofstream o(gdir + L"\\mcla.toml", std::ios::binary); o << "mcla_fps = 90\r\nresolution_scale = 1\r\nvsync = false\r\n"; }
-    { std::ofstream o(cdir + L"\\mcla.toml", std::ios::binary); o << "mcla_fps = 120\r\nmcla_aspect_ratio = \"21:9\"\r\n"; }
+    { std::ofstream o(cdir + L"\\mcla.toml", std::ios::binary); o << "mcla_fps = 120\r\nmcla_aspect_ratio = \"21:9\"\r\nmcla_key_rt = \"W\"\r\n"; }
     std::string rb = tomlToJson(gdir, cdir, L"");
     DeleteFileW((cdir + L"\\mcla.toml").c_str()); DeleteFileW((gdir + L"\\mcla.toml").c_str());
     RemoveDirectoryW(cdir.c_str()); RemoveDirectoryW(gdir.c_str());
@@ -800,11 +1055,12 @@ static int selfTest(){
     if(rb.find("\"resolution_scale\":1")==std::string::npos) return 16;
     if(rb.find("\"vsync\":false")==std::string::npos) return 17;
     if(rb.find("\"mcla_aspect_ratio\":\"21:9\"")==std::string::npos) return 18;
+    if(rb.find("\"mcla_key_rt\":\"W\"")==std::string::npos) return 41;
 
     std::wstring rtIni = std::wstring(tmp) + L"mcla_rt.ini", rtDir = std::wstring(tmp) + L"mcla_rt_cache";
     CreateDirectoryW(rtDir.c_str(), nullptr);
     DeleteFileW(rtIni.c_str()); DeleteFileW((rtDir + L"\\mcla.toml").c_str());
-    const std::string rtJs = R"({"display":{"display_mode":"borderless_fullscreen","resolution_scale":2,"vsync":false,"mcla_aspect_ratio":"32:9","mcla_fps":120},"renderer":{"mcla_shadows":true,"mcla_ambient_occlusion":false},"input":{"mcla_key_throttle":"W","mcla_key_rt":"W"},"profile":{"mcla_profile_name":"Racer"},"_env":{"resolution_preset":"3440x1440","MCLA_WINDOW_W":"3440","MCLA_WINDOW_H":"1440","MCLA_HUD_SCALE":1.25,"MCLA_HDR":1}})";
+    const std::string rtJs = R"({"display":{"display_mode":"borderless_fullscreen","resolution_scale":2,"vsync":false,"mcla_aspect_ratio":"32:9","mcla_fps":120},"renderer":{"mcla_shadows":true,"mcla_ambient_occlusion":false},"input":{"mcla_kb_control_style":"stick","mcla_key_throttle":"W","mcla_key_handbrake":"Space","mcla_key_rt":"O","mcla_key_ry_up":"Numpad8"},"profile":{"mcla_profile_name":"Racer"},"_env":{"resolution_preset":"3440x1440","MCLA_WINDOW_W":"3440","MCLA_WINDOW_H":"1440","MCLA_HUD_SCALE":1.25,"MCLA_HDR":1}})";
     { size_t p = 0; JVal r = jparse(rtJs, p); writeToml(r, rtIni, rtDir + L"\\mcla.toml"); }
     std::string rtOut = tomlToJson(L"", rtDir, rtIni);
     DeleteFileW(rtIni.c_str()); DeleteFileW((rtDir + L"\\mcla.toml").c_str()); RemoveDirectoryW(rtDir.c_str());
@@ -814,10 +1070,56 @@ static int selfTest(){
     if(rtOut.find("\"mcla_aspect_ratio\":\"32:9\"")==std::string::npos) return 22;
     if(rtOut.find("\"mcla_fps\":120")==std::string::npos) return 23;
     if(rtOut.find("\"mcla_shadows\":1")==std::string::npos || rtOut.find("\"mcla_ambient_occlusion\":0")==std::string::npos) return 24;
-    if(rtOut.find("\"mcla_key_throttle\":\"W\"")==std::string::npos || rtOut.find("\"mcla_key_rt\":\"W\"")==std::string::npos) return 25;
+    if(rtOut.find("\"mcla_key_throttle\":\"W\"")==std::string::npos || rtOut.find("\"mcla_key_rt\":\"O\"")==std::string::npos) return 25;
+    if(rtOut.find("\"mcla_kb_control_style\":\"stick\"")==std::string::npos || rtOut.find("\"mcla_key_handbrake\":\"Space\"")==std::string::npos || rtOut.find("\"mcla_key_ry_up\":\"Numpad8\"")==std::string::npos) return 39;
     if(rtOut.find("\"mcla_profile_name\":\"Racer\"")==std::string::npos) return 26;
     if(rtOut.find("\"resolution_preset\":\"3440x1440\"")==std::string::npos) return 27;
     if(rtOut.find("\"MCLA_HUD_SCALE\":1.25")==std::string::npos || rtOut.find("\"MCLA_HDR\":1")==std::string::npos) return 28;
+
+    wchar_t settingsTmp[MAX_PATH] = {};
+    if (!GetTempFileNameW(tmp, L"MCL", 0, settingsTmp) || !DeleteFileW(settingsTmp) ||
+        !CreateDirectoryW(settingsTmp, nullptr)) return 42;
+    g_cacheDir = settingsTmp;
+    g_ini = g_cacheDir + L"\\launcher.ini";
+    const std::wstring settingsToml = g_cacheDir + L"\\mcla.toml";
+    if (!writeFileAtomic(settingsToml, "mcla_fps = 60\r\n[legacy]\r\nmcla_fps = 90\r\n")) return 43;
+    const auto saveTestSettings = [&](const char* json) {
+        size_t pos = 0;
+        return writeToml(jparse(json, pos), g_ini, settingsToml);
+    };
+    if (!saveTestSettings(R"({"game":{"mcla_fps":-1},"_env":{"MCLA_HDR":1,"MCLA_HUD_SCALE":1.25,"MCLA_NO_GAMMA_LUT":1}})")) return 44;
+    const std::string stockToml = slurp(settingsToml);
+    if (countOf(stockToml, "mcla_fps = -1") != 1 || countOf(stockToml, "mcla_fps = ") != 1) return 45;
+    const std::wstring child = buildChildEnv();
+    if (child.find(L"MCLA_FPS_CAP=0") == std::wstring::npos ||
+        child.find(L"MCLA_HDR=1") == std::wstring::npos ||
+        child.find(L"MCLA_HUD_SCALE=1.25") == std::wstring::npos ||
+        child.find(L"MCLA_NO_GAMMA_LUT=1") == std::wstring::npos) return 46;
+    if (!saveTestSettings(R"({"game":{"mcla_fps":"uncapped"}})") ||
+        countOf(slurp(settingsToml), "mcla_fps = 0") != 1) return 47;
+    if (!resetKeymap()) return 48;
+    const std::string keys = slurp(settingsToml);
+    if (countOf(keys, "mcla_key_") != 31 ||
+        keys.find("mcla_key_b = \"Escape,Backspace\"") == std::string::npos ||
+        keys.find("mcla_key_start = \"Tab,P\"") == std::string::npos) return 49;
+
+    std::string downloadError;
+    const std::wstring preserved = g_cacheDir + L"\\mcla.exe";
+    if (!writeFileAtomic(preserved, "prior engine")) return 50;
+    const auto networkFailure = [](const wchar_t*, const wchar_t*) -> HRESULT { return E_FAIL; };
+    const auto mismatchedAsset = [](const wchar_t*, const wchar_t* file) -> HRESULT {
+        return writeFileAtomic(file, "wrong engine") ? S_OK : E_FAIL;
+    };
+    if (ensureEngine(g_cacheDir, downloadError, networkFailure) || downloadError != "download failed: mcla.exe" ||
+        ensureEngine(g_cacheDir, downloadError, mismatchedAsset) || downloadError != "hash mismatch: mcla.exe" ||
+        slurp(preserved) != "prior engine" || exists(preserved + L".download")) return 51;
+    if (!saveImportSelfTest(g_cacheDir + L"\\career-test")) return 52;
+    DeleteFileW(preserved.c_str());
+    DeleteFileW(settingsToml.c_str());
+    DeleteFileW(g_ini.c_str());
+    RemoveDirectoryW(g_cacheDir.c_str());
+    g_ini.clear();
+    g_cacheDir.clear();
 
     std::wstring mdir = std::wstring(tmp) + L"mcla_st_mods";
     CreateDirectoryW(mdir.c_str(), nullptr);
@@ -832,6 +1134,71 @@ static int selfTest(){
     if(mj != "#alpha_mod\r\nbeta_mod\r\n") return 29;
     if(!kGeneratedEnvOk.count("MCLA_HDR") || !kGeneratedChildEnvAllowlist.count("MCLA_NO_CMDBUF_CACHE")) return 30;
 
+    // Headless pipeline precache contract: capability is a read-only scan of the
+    // engine binary, and no legacy engine is ever launched to probe support.
+    const std::wstring pdir = std::wstring(tmp) + L"mcla_st_precache";
+    std::error_code precacheEc;
+    std::filesystem::remove_all(pdir, precacheEc);
+    std::filesystem::create_directories(pdir, precacheEc);
+    std::string wideFlag, wideContract;
+    for (const char* c = kPrecacheFlag; *c; ++c) { wideFlag += *c; wideFlag += '\0'; }
+    for (const char* c = kPrecacheContract; *c; ++c) { wideContract += *c; wideContract += '\0'; }
+    if (!writeFileAtomic(pdir + L"\\narrow.exe", std::string("MZ engine ") + kPrecacheFlag + " " + kPrecacheContract + " argv")) return 80;
+    if (!writeFileAtomic(pdir + L"\\wide.exe", std::string("MZ engine ") + wideFlag + " " + wideContract + " argv")) return 81;
+    if (!writeFileAtomic(pdir + L"\\legacy.exe", "MZ old engine --dump-cvars --gameplay")) return 82;
+    if (!writeFileAtomic(pdir + L"\\half.exe", std::string("MZ engine ") + kPrecacheFlag + " argv")) return 83;
+    std::string boundary(1024 * 1024 - 5, 'A');
+    boundary += kPrecacheFlag;
+    boundary += " tail ";
+    boundary += kPrecacheContract;
+    if (!writeFileAtomic(pdir + L"\\boundary.exe", boundary)) return 83;
+    if (!engineSupportsPrecache(pdir + L"\\narrow.exe") ||
+        !engineSupportsPrecache(pdir + L"\\wide.exe") ||
+        !engineSupportsPrecache(pdir + L"\\boundary.exe")) return 84;
+    if (engineSupportsPrecache(pdir + L"\\half.exe") ||
+        engineSupportsPrecache(pdir + L"\\legacy.exe") ||
+        engineSupportsPrecache(pdir + L"\\absent.exe")) return 85;
+
+    int probes = 0;
+    const auto probe = [&](const std::wstring&, const std::wstring&, const std::wstring&,
+                           const std::wstring&, DWORD) -> PrecacheRun {
+        ++probes;
+        return { true, false, 0 };
+    };
+    const PrecacheReport legacy = precachePipelinesBlocking(pdir + L"\\legacy.exe", pdir, L"", 50, probe);
+    if (legacy.state != PrecacheState::Unsupported || legacy.launched || probes != 0) return 86;
+
+    std::wstring seenArgs;
+    const auto runner = [&seenArgs](DWORD code, bool spawned, bool timedOut) {
+        return [code, spawned, timedOut, &seenArgs](const std::wstring&, const std::wstring& args,
+                                                    const std::wstring&, const std::wstring&, DWORD) -> PrecacheRun {
+            seenArgs = args;
+            return { spawned, timedOut, code };
+        };
+    };
+    const std::wstring supported = pdir + L"\\narrow.exe";
+    const PrecacheReport done = precachePipelinesBlocking(supported, pdir, L"", 50, runner(0, true, false));
+    if (done.state != PrecacheState::Done || !done.launched || seenArgs != widen(kPrecacheFlag)) return 87;
+    const PrecacheReport incomplete = precachePipelinesBlocking(supported, pdir, L"", 50, runner(4, true, false));
+    if (incomplete.state != PrecacheState::Incomplete || incomplete.exitCode != 4) return 88;
+    const std::string statusJs = precacheStatusJs(incomplete);
+    if (statusJs.find("state:'incomplete'") == std::string::npos ||
+        statusJs.find("exitCode:4") == std::string::npos) return 89;
+    if (precachePipelinesBlocking(supported, pdir, L"", 50, runner(7, true, false)).state != PrecacheState::Failed) return 90;
+    if (precachePipelinesBlocking(supported, pdir, L"", 50, runner(1, true, true)).state != PrecacheState::Timeout) return 91;
+    if (precachePipelinesBlocking(supported, pdir, L"", 50, runner(1, false, false)).state != PrecacheState::Failed) return 92;
+
+    // Real hidden-process path with a benign system-binary fixture. The fixture
+    // is a copy of where.exe plus the advertised flag; the game engine is never
+    // started. This checks spawn, bounded wait and exit-code capture.
+    const std::wstring fixtureExe = pdir + L"\\run_fixture.exe";
+    if (!CopyFileW(L"C:\\Windows\\System32\\where.exe", fixtureExe.c_str(), FALSE)) return 93;
+    { std::ofstream tail(fixtureExe, std::ios::binary | std::ios::app); tail << "\n" << kPrecacheFlag << "\n" << kPrecacheContract << "\n"; }
+    if (!engineSupportsPrecache(fixtureExe)) return 93;
+    const PrecacheRun liveRun = runEngineHeadless(fixtureExe, widen(kPrecacheFlag), pdir, buildChildEnv(), 10000);
+    if (!liveRun.spawned || liveRun.timedOut) return 94;
+    std::filesystem::remove_all(pdir, precacheEc);
+
     std::wstring idir = std::wstring(tmp) + L"mcla_st_install";
     std::error_code ec;
     std::filesystem::remove_all(idir, ec);
@@ -841,24 +1208,107 @@ static int selfTest(){
     CreateDirectoryW((ss + L"\\content").c_str(), nullptr);
     CreateDirectoryW((ss + L"\\game_data").c_str(), nullptr);
     writeFileAtomic(ss + L"\\mcla.exe", "mock-exe");
+    writeFileAtomic(ss + L"\\SDL3.dll", "mock-sdl3");
+    writeFileAtomic(ss + L"\\dxcompiler.dll", "mock-dxcompiler");
+    writeFileAtomic(ss + L"\\dxil.dll", "mock-dxil");
     writeFileAtomic(ss + L"\\mcla.toml", "mcla_fps = 60\r\n");
     writeFileAtomic(ss + L"\\cache\\mcla.toml", "resolution_scale = 1\r\n");
     writeFileAtomic(ss + L"\\launcher\\ui\\index.html", "<html>mock</html>");
     writeFileAtomic(ss + L"\\content\\a.bin", "content");
     writeFileAtomic(ss + L"\\game_data\\b.bin", "data");
-    if (checkInstall(sg, sui).markerValid) return 31;
+    std::string exeHash, sdlHash, dxcHash, dxilHash;
+    if (!sha256OfFile(ss + L"\\mcla.exe", exeHash) ||
+        !sha256OfFile(ss + L"\\SDL3.dll", sdlHash) ||
+        !sha256OfFile(ss + L"\\dxcompiler.dll", dxcHash) ||
+        !sha256OfFile(ss + L"\\dxil.dll", dxilHash)) return 53;
+    EngineFile fixtureFiles[] = {
+        { L"mcla.exe", L"", exeHash.c_str() },
+        { L"SDL3.dll", L"", sdlHash.c_str() },
+        { L"dxcompiler.dll", L"", dxcHash.c_str() },
+        { L"dxil.dll", L"", dxilHash.c_str() },
+    };
+    const size_t fixtureCount = _countof(fixtureFiles);
+    const auto fixtureCheck = [&](bool force = true) {
+        return checkInstallImpl(sg, sui, fixtureFiles, fixtureCount, force);
+    };
+    if (fixtureCheck().markerValid) return 31;
     std::string ierr;
-    if (!runInstall(ss, sg, sui, ierr)) return 32;
-    if (!checkInstall(sg, sui).markerValid) return 33;
+    if (!runInstall(ss, sg, sui, ierr, fixtureFiles, fixtureCount)) return 32;
+    if (!fixtureCheck().markerValid) return 33;
     if (slurp(sg + kReadyRel).find(std::string("\"version\":\"") + kInstallVersion + "\"") == std::string::npos) return 34;
     if (slurp(sui + L"\\index.html") != "<html>mock</html>") return 36;
     if (!writeFileAtomic(sg + L"\\cache\\mcla.toml", "resolution_scale = 2\r\n") ||
-        !checkInstall(sg, sui).markerValid) return 37;
+        !fixtureCheck().markerValid) return 37;
     if (!CreateDirectoryW((sg + L"\\game_data\\mods").c_str(), nullptr) ||
         !writeFileAtomic(sg + L"\\game_data\\mods\\modlist.txt", "example\r\n") ||
-        !checkInstall(sg, sui).markerValid) return 38;
+        !fixtureCheck().markerValid) return 38;
+
+    // A corrupt candidate must be rejected before any destination mutation.
+    const std::wstring cand = idir + L"\\candidate";
+    std::filesystem::create_directories(cand + L"\\cache", ec);
+    std::filesystem::create_directories(cand + L"\\game_data", ec);
+    std::filesystem::create_directories(cand + L"\\launcher\\ui", ec);
+    writeFileAtomic(cand + L"\\mcla.exe", "candidate-exe");
+    writeFileAtomic(cand + L"\\mcla.toml", "mcla_fps = 30\r\n");
+    writeFileAtomic(cand + L"\\cache\\mcla.toml", "resolution_scale = 9\r\n");
+    writeFileAtomic(cand + L"\\launcher\\ui\\index.html", "<html>candidate</html>");
+    writeFileAtomic(cand + L"\\game_data\\b.bin", "candidate");
+    writeFileAtomic(cand + L"\\SDL3.dll", "corrupt-sdl3");
+    writeFileAtomic(cand + L"\\dxcompiler.dll", "mock-dxcompiler");
+    writeFileAtomic(cand + L"\\dxil.dll", "mock-dxil");
+    const std::string markerBefore = slurp(sg + kReadyRel);
+    const std::string configBefore = slurp(sg + L"\\cache\\mcla.toml");
+    std::string candidateError;
+    if (runInstall(cand, sg, sui, candidateError, fixtureFiles, fixtureCount)) return 72;
+    if (candidateError.find("SDL3.dll") == std::string::npos) return 73;
+    if (slurp(sg + L"\\mcla.exe") != "mock-exe") return 74;
+    if (slurp(sg + L"\\SDL3.dll") != "mock-sdl3") return 75;
+    if (slurp(sg + kReadyRel) != markerBefore || !fixtureCheck().markerValid) return 76;
+    if (slurp(sg + L"\\cache\\mcla.toml") != configBefore) return 77;
+
+    // Missing, changed and restored runtime DLLs. The ready marker still
+    // contains the original hash, so only an actual re-hash can detect these.
+    const auto hasMissing = [](const InstallCheck& c, const char* needle) {
+        return std::find(c.missing.begin(), c.missing.end(), needle) != c.missing.end();
+    };
+    const std::wstring sdlPath = sg + L"\\SDL3.dll", sdlStash = idir + L"\\SDL3.dll.stash";
+    if (!CopyFileW(sdlPath.c_str(), sdlStash.c_str(), FALSE)) return 54;
+    if (!DeleteFileW(sdlPath.c_str())) return 55;
+    InstallCheck missingSdl = fixtureCheck(false);
+    if (missingSdl.markerValid || !hasMissing(missingSdl, "SDL3.dll (missing)")) return 56;
+    if (!CopyFileW(sdlStash.c_str(), sdlPath.c_str(), FALSE) || !fixtureCheck().markerValid) return 57;
+
+    const std::wstring dxcPath = sg + L"\\dxcompiler.dll", dxcStash = idir + L"\\dxcompiler.dll.stash";
+    if (!CopyFileW(dxcPath.c_str(), dxcStash.c_str(), FALSE)) return 58;
+    if (!writeFileAtomic(dxcPath, "corrupt-dxcompiler")) return 59;
+    InstallCheck badDxc = fixtureCheck(false);
+    if (badDxc.markerValid || !hasMissing(badDxc, "hash mismatch: dxcompiler.dll")) return 60;
+    if (!CopyFileW(dxcStash.c_str(), dxcPath.c_str(), FALSE) || !fixtureCheck().markerValid) return 61;
+
+    const std::wstring dxilPath = sg + L"\\dxil.dll", dxilStash = idir + L"\\dxil.dll.stash";
+    if (!CopyFileW(dxilPath.c_str(), dxilStash.c_str(), FALSE)) return 62;
+    if (!DeleteFileW(dxilPath.c_str())) return 63;
+    InstallCheck missingDxil = fixtureCheck(false);
+    if (missingDxil.markerValid || !hasMissing(missingDxil, "dxil.dll (missing)")) return 64;
+    if (!CopyFileW(dxilStash.c_str(), dxilPath.c_str(), FALSE) || !fixtureCheck().markerValid) return 65;
+
+    // A forged marker with a wrong DLL hash is repairable only because the
+    // actual file still matches the contract. A forged claim over a corrupt
+    // or missing file stays invalid (covered above).
+    std::string marker = slurp(sg + kReadyRel);
+    const size_t dxilAt = marker.find(dxilHash);
+    if (dxilAt == std::string::npos) return 66;
+    marker.replace(dxilAt, dxilHash.size(), "deadbeef");
+    if (!writeFileAtomic(sg + kReadyRel, marker)) return 67;
+    InstallCheck forged = fixtureCheck();
+    if (!forged.markerValid || !forged.markerNeedsRefresh) return 68;
+    if (!writeReadyMarkerImpl(sg, sui, fixtureFiles, fixtureCount)) return 69;
+    marker = slurp(sg + kReadyRel);
+    if (marker.find(dxilHash) == std::string::npos || marker.find("deadbeef") != std::string::npos) return 70;
+    if (!fixtureCheck(false).markerValid) return 71;
+
     writeFileAtomic(sg + L"\\mcla.exe", "tampered");
-    if (checkInstall(sg, sui).markerValid) return 35;
+    if (fixtureCheck(false).markerValid) return 35;
     std::filesystem::remove_all(idir, ec);
     return 0;
 }
@@ -1006,7 +1456,7 @@ static std::wstring buildChildEnv() {
             size_t eq = e.find(L'='); if (eq == std::wstring::npos || eq == 0) continue;
             std::string k = narrow(e.substr(0, eq));
             std::string v = narrow(e.substr(eq + 1));
-            if (!kGeneratedChildEnvAllowlist.count(k)) continue;
+            if (!kGeneratedChildEnvAllowlist.count(k) && k != "MCLA_NO_GAMMA_LUT") continue;
             if (v.find('\0') != std::string::npos || v.find('\r') != std::string::npos || v.find('\n') != std::string::npos) continue;
             setEnv(e);
         }
@@ -1019,6 +1469,7 @@ static std::wstring buildChildEnv() {
 }
 
 static bool hasGame(const std::wstring& d) { return !d.empty() && exists(d + L"\\mcla.exe"); }
+static bool hasLarecomp(const std::wstring& d) { return !d.empty() && exists(d + L"\\larecomp.exe"); }
 
 static bool gameRunning() {
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (s == INVALID_HANDLE_VALUE) return false;
@@ -1027,26 +1478,220 @@ static bool gameRunning() {
         if (_wcsicmp(pe.szExeFile, L"mcla.exe") == 0) { r = true; break; }
     CloseHandle(s); return r;
 }
-static void warmCaches(const std::wstring& gameDir) {
-    const std::wstring exe = gameDir + L"\\mcla.exe";
-    if (!exists(exe) || gameRunning()) return;
-    SetEnvironmentVariableW(L"MCLA_PSO_PREWARM", L"1");
-    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
-    std::wstring cmd = L"\"" + exe + L"\"";
-    bool started = CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, gameDir.c_str(), &si, &pi) != FALSE;
-    SetEnvironmentVariableW(L"MCLA_PSO_PREWARM", nullptr);
-    if (started) {
-        if (WaitForSingleObject(pi.hProcess, 20000) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);
-        DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code);
-        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+
+static std::filesystem::path careerSaveRoot() {
+    PWSTR documents = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &documents)) && documents) {
+        const auto root = std::filesystem::path(documents) / L"MCLA Saves";
+        CoTaskMemFree(documents);
+        std::error_code ec;
+        std::filesystem::create_directories(root, ec);
+        if (!ec && std::filesystem::is_directory(root, ec)) return root;
     }
-    cleanupDevFiles(gameDir);
+    return std::filesystem::path(g_gameDir) / L"content" / L"saves";
+}
+
+static bool readCareerFile(const std::filesystem::path& file, std::string& bytes, bool& found) {
+    found = false;
+    const DWORD attributes = GetFileAttributesW(file.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    }
+    if (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+    std::ifstream stream(file, std::ios::binary | std::ios::ate);
+    if (!stream) return false;
+    const auto size = stream.tellg();
+    if (size < 0 || size > static_cast<std::streamoff>(career_save::kMaxBytes)) return false;
+    bytes.resize(static_cast<size_t>(size));
+    stream.seekg(0);
+    if (!stream.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))) return false;
+    found = true;
+    return true;
+}
+
+struct CareerImport {
+    std::filesystem::path root;
+    std::filesystem::path destination;
+    std::string incoming;
+    std::string previous;
+    bool hadSave = false;
+};
+
+static bool isDirectSaveDirectory(const std::filesystem::path& path) {
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES)
+        return (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == FILE_ATTRIBUTE_DIRECTORY;
+    const DWORD error = GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+}
+
+static bool careerDestinationSafe(const CareerImport& plan) {
+    return isDirectSaveDirectory(plan.root / L"00000001") &&
+        isDirectSaveDirectory(plan.destination.parent_path()) &&
+        isDirectSaveDirectory(plan.root / L"Launcher Backups");
+}
+
+static bool planCareerImport(const std::filesystem::path& source, const std::filesystem::path& root,
+                             CareerImport& plan, std::wstring& error) {
+    plan = {};
+    bool found = false;
+    if (!readCareerFile(source, plan.incoming, found) || !found) {
+        error = L"The selected file could not be read or exceeds the save size limit.";
+        return false;
+    }
+    const std::string_view header = plan.incoming;
+    if (!career_save::isXboxSave(header)) {
+        const bool ps3 = _wcsicmp(source.filename().c_str(), L"RAGE.SAV") == 0 ||
+            (header.size() >= 4 && career_save::readBe32(header, 0) == career_save::kPlayStationVersion);
+        if (ps3) error = L"PlayStation 3 and RPCS3 saves need conversion before import.";
+        else if (header.substr(0, 4) == "CON " || header.substr(0, 4) == "LIVE" ||
+                 header.substr(0, 4) == "PIRS" || header.substr(0, 2) == "PK")
+            error = L"Extract mc4.sav from the package first, then choose the loose file.";
+        else error = L"The file is not a valid Midnight Club: Los Angeles Xbox 360 career save.";
+        return false;
+    }
+    plan.root = root;
+    plan.destination = root / L"00000001" / L"mc4.sav" / L"mc4.sav";
+    if (!careerDestinationSafe(plan)) {
+        error = L"The save destination or backup folder is not a regular directory.";
+        return false;
+    }
+    if (exists((root / L"Backups" / L"00000001" / L"mc4.sav.inprogress").wstring())) {
+        error = L"The game has a pending save recovery. Start and close the game before importing.";
+        return false;
+    }
+    if (!readCareerFile(plan.destination, plan.previous, plan.hadSave)) {
+        error = L"The current save could not be read safely for backup.";
+        return false;
+    }
+    return true;
+}
+
+static bool applyCareerImport(const CareerImport& plan, std::filesystem::path& backup, std::wstring& error) {
+    backup.clear();
+    if (!careerDestinationSafe(plan) || !career_save::isXboxSave(plan.incoming) ||
+        exists((plan.root / L"Backups" / L"00000001" / L"mc4.sav.inprogress").wstring())) {
+        error = L"The save or recovery status changed. Check the game and try again.";
+        return false;
+    }
+    std::string current;
+    bool found = false;
+    if (!readCareerFile(plan.destination, current, found) || found != plan.hadSave || current != plan.previous) {
+        error = L"The current save changed after preview. Select the source again.";
+        return false;
+    }
+    std::error_code ec;
+    if (found) {
+        GUID id{};
+        wchar_t name[40] = {};
+        if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, name, _countof(name))) {
+            error = L"Could not allocate a backup name.";
+            return false;
+        }
+        const auto folder = plan.root / L"Launcher Backups" / name;
+        std::filesystem::create_directories(folder, ec);
+        backup = folder / L"mc4.sav";
+        if (ec || !writeFileAtomic(backup.wstring(), current)) {
+            error = L"Could not back up the current save. Import was cancelled.";
+            return false;
+        }
+    }
+    const auto package = plan.destination.parent_path();
+    std::filesystem::create_directories(package, ec);
+    if (ec || !writeFileAtomic(plan.destination.wstring(), plan.incoming)) {
+        error = L"Could not write the imported save.";
+        return false;
+    }
+    return true;
+}
+
+static void importCareerSave() {
+    const auto report = [](const std::wstring& message) {
+        MessageBoxW(g_hwnd, message.c_str(), L"Import career save", MB_OK | MB_ICONWARNING);
+    };
+    if (gameRunning()) { report(L"Close Midnight Club: Los Angeles before importing."); return; }
+    wchar_t selected[32768] = {};
+    OPENFILENAMEW choose{sizeof(choose)};
+    choose.hwndOwner = g_hwnd;
+    choose.lpstrFile = selected;
+    choose.nMaxFile = _countof(selected);
+    choose.lpstrFilter = L"Career save (mc4.sav)\0mc4.sav\0Save files (*.sav)\0*.sav\0All files\0*.*\0\0";
+    choose.lpstrTitle = L"Select the loose mc4.sav from Xenia";
+    choose.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&choose)) return;
+
+    CareerImport plan;
+    std::wstring error;
+    if (!planCareerImport(selected, careerSaveRoot(), plan, error)) { report(error); return; }
+    const std::wstring prompt = L"Xbox 360 career save, version 14\n\nSource\n" + std::wstring(selected) +
+        L"\n\nSize\n" + std::to_wstring(plan.incoming.size()) + L" bytes\n\nDestination\n" +
+        plan.destination.wstring() + (plan.hadSave ?
+        L"\n\nThe current career will be backed up in Launcher Backups before replacement." :
+        L"\n\nA new career will be installed.");
+    if (MessageBoxW(g_hwnd, prompt.c_str(), L"Preview career import",
+        MB_OKCANCEL | MB_ICONQUESTION | MB_DEFBUTTON2) != IDOK) return;
+    HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\MCLA_Launcher_Career_Import");
+    if (!mutex) { report(L"Could not lock the save importer."); return; }
+    const DWORD wait = WaitForSingleObject(mutex, 0);
+    if (wait != WAIT_OBJECT_0 && wait != WAIT_ABANDONED) {
+        CloseHandle(mutex);
+        report(L"Another launcher is importing a save.");
+        return;
+    }
+    std::filesystem::path backup;
+    const bool running = gameRunning();
+    const bool installed = !running && applyCareerImport(plan, backup, error);
+    ReleaseMutex(mutex);
+    CloseHandle(mutex);
+    if (running) { report(L"Close Midnight Club: Los Angeles before importing."); return; }
+    if (!installed) { report(error); return; }
+    eval("showToast('CAREER SAVE IMPORTED');");
+}
+
+static bool saveImportSelfTest(const std::wstring& scratch) {
+    const std::filesystem::path root(scratch);
+    const auto source = root / L"xenia.sav";
+    const auto append32 = [](std::string& bytes, uint32_t n) {
+        for (int shift = 24; shift >= 0; shift -= 8) bytes += static_cast<char>(n >> shift);
+    };
+    std::string payload;
+    append32(payload, career_save::kXboxVersion);
+    append32(payload, static_cast<uint32_t>(career_save::kSections.size()));
+    for (const auto& [name, size] : career_save::kSections) {
+        append32(payload, static_cast<uint32_t>(name.size()));
+        payload += name;
+        payload += '\x01';
+        append32(payload, static_cast<uint32_t>(size));
+        payload.append(size, '\0');
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(root, ec);
+    CareerImport plan;
+    std::wstring error;
+    std::filesystem::path backup;
+    bool ok = !ec && writeFileAtomic(source.wstring(), payload) && planCareerImport(source, root, plan, error) &&
+        !plan.hadSave && !exists(plan.destination.wstring()) && applyCareerImport(plan, backup, error) &&
+        backup.empty() && slurp(plan.destination.wstring()) == payload;
+    std::string changed = payload;
+    changed.back() = '\x01';
+    ok = ok && writeFileAtomic(source.wstring(), changed) && planCareerImport(source, root, plan, error) &&
+        plan.hadSave && applyCareerImport(plan, backup, error) && slurp(backup.wstring()) == payload &&
+        slurp(plan.destination.wstring()) == changed;
+    ok = ok && !applyCareerImport(plan, backup, error) && slurp(plan.destination.wstring()) == changed &&
+        !career_save::isXboxSave(std::string_view(payload).substr(0, payload.size() - 1)) &&
+        !career_save::isXboxSave(payload + "extra");
+    payload[3] = static_cast<char>(career_save::kPlayStationVersion);
+    ok = ok && writeFileAtomic(source.wstring(), payload) && !planCareerImport(source, root, plan, error) &&
+        error.find(L"RPCS3") != std::wstring::npos;
+    std::filesystem::remove_all(root, ec);
+    return ok && !ec;
 }
 
 static void launchGame() {
-    InstallCheck c = checkInstall(g_gameDir, g_uiDir);
+    InstallCheck c = checkInstall(g_gameDir, g_uiDir, true);
     if (!c.markerValid) {
-        eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
+        eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir, false) + ")}");
         eval("if(typeof switchTab==='function'){switchTab('main','next')}");
         return;
     }
@@ -1064,6 +1709,300 @@ static void launchGame() {
 }
 static void openFolder(const std::wstring& p) {
     ShellExecuteW(nullptr, L"open", p.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+// Headless pipeline precache: mcla.exe --precache-pipelines.
+// The engine flag is an explicit capability contract. A legacy engine that
+// lacks the literal flag is never launched, so clicking this action can never
+// fall through into a normal gameplay probe. The guard is a read-only scan of
+// the installed, marker-validated engine binary.
+static const DWORD kPrecacheTimeoutMs = 10u * 60u * 1000u;
+static const UINT WM_APP_PRECACHE_DONE = WM_APP + 0x51;
+
+static bool streamContainsTokens(const std::wstring& path, const std::vector<std::string>& tokens) {
+    if (tokens.empty()) return false;
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::vector<std::string> wide(tokens.size());
+    size_t keep = 0;
+    for (size_t i = 0; i < tokens.size(); ++i) {
+        if (tokens[i].empty()) return false;
+        wide[i].reserve(tokens[i].size() * 2);
+        for (char c : tokens[i]) { wide[i] += c; wide[i] += '\0'; }  // UTF-16LE ASCII literal
+        keep = (std::max)(keep, (std::max)(tokens[i].size(), wide[i].size()) - 1);
+    }
+    std::vector<bool> found(tokens.size(), false);
+    std::string carry;
+    std::vector<char> buf(1u << 20);
+    unsigned long long total = 0;
+    const unsigned long long limit = 512ull * 1024ull * 1024ull;
+    while (f && total < limit) {
+        f.read(buf.data(), (std::streamsize)buf.size());
+        const std::streamsize n = f.gcount();
+        if (n <= 0) break;
+        total += (unsigned long long)n;
+        std::string chunk = carry + std::string(buf.data(), (size_t)n);
+        bool all = true;
+        for (size_t i = 0; i < tokens.size(); ++i) {
+            if (!found[i] && (chunk.find(tokens[i]) != std::string::npos ||
+                              chunk.find(wide[i]) != std::string::npos)) found[i] = true;
+            if (!found[i]) all = false;
+        }
+        if (all) return true;
+        carry = chunk.size() > keep ? chunk.substr(chunk.size() - keep) : chunk;
+    }
+    return false;
+}
+
+static bool engineSupportsPrecache(const std::wstring& exe) {
+    return exists(exe) && streamContainsTokens(exe, { kPrecacheFlag, kPrecacheContract });
+}
+
+static PrecacheRun runEngineHeadless(const std::wstring& exe, const std::wstring& args,
+                                     const std::wstring& cwd, const std::wstring& env, DWORD timeoutMs) {
+    PrecacheRun run;
+    STARTUPINFOW si = { sizeof(si) };
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {};
+    std::wstring cmd = L"\"" + exe + L"\" " + args;
+    const DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW;
+    if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, flags,
+                        (void*)env.c_str(), cwd.c_str(), &si, &pi)) return run;
+    run.spawned = true;
+    const DWORD wait = WaitForSingleObject(pi.hProcess, timeoutMs);
+    if (wait == WAIT_TIMEOUT) {
+        run.timedOut = true;
+        TerminateProcess(pi.hProcess, 4);
+        WaitForSingleObject(pi.hProcess, 5000);
+    }
+    DWORD code = 1;
+    if (!GetExitCodeProcess(pi.hProcess, &code)) code = 1;
+    run.exitCode = code;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return run;
+}
+
+static const char* precacheStateName(PrecacheState s) {
+    switch (s) {
+    case PrecacheState::Checking: return "checking";
+    case PrecacheState::Running: return "running";
+    case PrecacheState::Done: return "done";
+    case PrecacheState::Incomplete: return "incomplete";
+    case PrecacheState::Timeout: return "timeout";
+    case PrecacheState::Unsupported: return "unsupported";
+    case PrecacheState::Missing: return "missing";
+    case PrecacheState::Busy: return "busy";
+    default: return "failed";
+    }
+}
+
+static PrecacheReport precachePipelinesBlocking(const std::wstring& exe, const std::wstring& cwd,
+                                                const std::wstring& env, DWORD timeoutMs,
+                                                const PrecacheRunner& runner) {
+    PrecacheReport r;
+    if (!exists(exe)) {
+        r.state = PrecacheState::Missing;
+        r.detail = "mcla.exe not found";
+        return r;
+    }
+    if (!engineSupportsPrecache(exe)) {
+        r.state = PrecacheState::Unsupported;
+        r.detail = "installed engine does not advertise --precache-pipelines";
+        return r;
+    }
+    const PrecacheRun run = runner(exe, widen(kPrecacheFlag), cwd, env, timeoutMs);
+    r.launched = run.spawned;
+    r.exitCode = run.exitCode;
+    if (!run.spawned) {
+        r.state = PrecacheState::Failed;
+        r.detail = "cannot start mcla.exe";
+    } else if (run.timedOut) {
+        r.state = PrecacheState::Timeout;
+        r.detail = "headless run exceeded the bounded wait";
+    } else if (run.exitCode == 0) {
+        r.state = PrecacheState::Done;
+        r.detail = "driver replay completed";
+    } else if (run.exitCode == 4) {
+        r.state = PrecacheState::Incomplete;
+        r.detail = "incomplete or no verified records";
+    } else {
+        r.state = PrecacheState::Failed;
+        r.detail = "engine exited with status " + std::to_string(run.exitCode);
+    }
+    return r;
+}
+
+static std::string precacheStatusJs(const PrecacheReport& r) {
+    return "if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setPrecacheStatus){"
+           "window.MCLALauncherAPI.setPrecacheStatus({state:'" + std::string(precacheStateName(r.state)) +
+           "',launched:" + (r.launched ? "true" : "false") +
+           ",exitCode:" + std::to_string(r.exitCode) +
+           ",detail:\"" + jesc(r.detail) + "\"})}";
+}
+
+static std::atomic<bool> g_precacheRunning(false);
+static std::mutex g_precacheMutex;
+static std::unique_ptr<PrecacheReport> g_precachePending;
+
+// LARecomp mode: larecomp.exe --dump_settings_ui / --probe_machine are read-only
+// probes that write settings-ui.json, machine.json and read larecomp.toml next to
+// the exe. They run hidden and never share the MCLA install contract.
+static const UINT WM_APP_LARECOMP_DONE = WM_APP + 0x52;
+static const DWORD kLarecompTimeoutMs = 60u * 1000u;
+struct LarecompPayload {
+    std::string ui = "{}";
+    std::string machine = "{}";
+    std::string toml;
+    std::string error;
+};
+static std::atomic<bool> g_larecompRunning(false);
+static std::mutex g_larecompMutex;
+static std::unique_ptr<LarecompPayload> g_larecompPending;
+
+static bool validJsonObject(const std::string& text) {
+    size_t pos = 0;
+    JVal v = jparse(text, pos);
+    if (v.type != JVal::OBJ) return false;
+    return text.find_first_not_of(" \t\r\n", pos) == std::string::npos;
+}
+
+static std::string readJsonObject(const std::wstring& path, const char* label,
+                                  std::vector<std::string>& errors) {
+    if (!exists(path)) {
+        errors.push_back(std::string(label) + " missing");
+        return "{}";
+    }
+    const std::string text = slurp(path);
+    if (!validJsonObject(text)) {
+        errors.push_back(std::string(label) + " is not a valid JSON object");
+        return "{}";
+    }
+    return text;
+}
+
+static bool runLarecompTool(const std::wstring& exe, const std::wstring& args,
+                            const std::wstring& cwd, DWORD timeoutMs, std::string& error) {
+    STARTUPINFOW si = { sizeof(si) };
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {};
+    std::wstring cmd = L"\"" + exe + L"\" " + args;
+    if (!CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                        nullptr, cwd.c_str(), &si, &pi)) {
+        error = narrow(args) + " could not start";
+        return false;
+    }
+    const DWORD wait = WaitForSingleObject(pi.hProcess, timeoutMs);
+    if (wait == WAIT_TIMEOUT) {
+        TerminateProcess(pi.hProcess, 4);
+        WaitForSingleObject(pi.hProcess, 5000);
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        error = narrow(args) + " timed out";
+        return false;
+    }
+    DWORD code = 1;
+    if (!GetExitCodeProcess(pi.hProcess, &code)) code = 1;
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    if (code != 0) {
+        error = narrow(args) + " exited with code " + std::to_string(code);
+        return false;
+    }
+    return true;
+}
+
+static std::string larecompLoadJs(const LarecompPayload& payload) {
+    std::string js = "if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadLarecomp){"
+                     "window.MCLALauncherAPI.loadLarecomp({ui:" + payload.ui +
+                     ",machine:" + payload.machine + ",toml:\"" + jesc(payload.toml) + "\"";
+    if (!payload.error.empty()) js += ",error:\"" + jesc(payload.error) + "\"";
+    return js + "});}";
+}
+
+static void startLarecompDump() {
+    if (!g_larecompMode || g_larecompExe.empty()) return;
+    bool expected = false;
+    if (!g_larecompRunning.compare_exchange_strong(expected, true)) return;
+    const std::wstring exe = g_larecompExe;
+    std::thread([exe]() {
+        LarecompPayload payload;
+        const std::wstring cwd = dirOf(exe);
+        std::vector<std::string> errors;
+        std::string error;
+        if (!runLarecompTool(exe, L"--dump_settings_ui", cwd, kLarecompTimeoutMs, error))
+            errors.push_back("dump_settings_ui: " + error);
+        error.clear();
+        if (!runLarecompTool(exe, L"--probe_machine", cwd, kLarecompTimeoutMs, error))
+            errors.push_back("probe_machine: " + error);
+        payload.ui = readJsonObject(cwd + L"\\settings-ui.json", "settings-ui.json", errors);
+        payload.machine = readJsonObject(cwd + L"\\machine.json", "machine.json", errors);
+        payload.toml = exists(cwd + L"\\larecomp.toml") ? slurp(cwd + L"\\larecomp.toml") : std::string();
+        for (size_t i = 0; i < errors.size(); ++i) {
+            if (i) payload.error += "; ";
+            payload.error += errors[i];
+        }
+        {
+            std::lock_guard<std::mutex> lock(g_larecompMutex);
+            g_larecompPending = std::make_unique<LarecompPayload>(payload);
+        }
+        if (!PostMessageW(g_hwnd, WM_APP_LARECOMP_DONE, 0, 0)) {
+            std::lock_guard<std::mutex> lock(g_larecompMutex);
+            g_larecompPending.reset();
+            g_larecompRunning.store(false);
+        }
+    }).detach();
+}
+
+static bool saveLarecompToml(const std::string& toml) {
+    if (!g_larecompMode || g_larecompExe.empty()) return false;
+    return writeFileAtomic(dirOf(g_larecompExe) + L"\\larecomp.toml", toml);
+}
+
+static void launchLarecomp() {
+    if (!g_larecompMode || !exists(g_larecompExe)) {
+        MessageBoxW(g_hwnd, L"larecomp.exe not found.", L"MCLA Launcher", MB_ICONERROR);
+        return;
+    }
+    const std::wstring cwd = dirOf(g_larecompExe);
+    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
+    std::wstring cmd = L"\"" + g_larecompExe + L"\"";
+    if (CreateProcessW(g_larecompExe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0,
+                       nullptr, cwd.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    } else {
+        MessageBoxW(g_hwnd, L"Cannot start larecomp.exe", L"MCLA Launcher", MB_ICONERROR);
+    }
+}
+
+
+static void startPrecachePipelines() {
+    bool expected = false;
+    if (!g_precacheRunning.compare_exchange_strong(expected, true)) {
+        eval(precacheStatusJs({ PrecacheState::Busy, false, 0, "a precache run is already active" }));
+        return;
+    }
+    if (gameRunning()) {
+        g_precacheRunning.store(false);
+        eval(precacheStatusJs({ PrecacheState::Busy, false, 0, "mcla.exe is already running" }));
+        return;
+    }
+    eval(precacheStatusJs({ PrecacheState::Checking, false, 0, "checking installed engine" }));
+    const std::wstring exe = g_mclaExe;
+    const std::wstring cwd = g_gameDir;
+    const std::wstring env = buildChildEnv();
+    std::thread([exe, cwd, env]() {
+        PrecacheReport report = precachePipelinesBlocking(exe, cwd, env, kPrecacheTimeoutMs, runEngineHeadless);
+        {
+            std::lock_guard<std::mutex> lock(g_precacheMutex);
+            g_precachePending = std::make_unique<PrecacheReport>(report);
+        }
+        if (!PostMessageW(g_hwnd, WM_APP_PRECACHE_DONE, 0, 0)) {
+            std::lock_guard<std::mutex> lock(g_precacheMutex);
+            g_precachePending.reset();
+            g_precacheRunning.store(false);
+        }
+    }).detach();
 }
 
 static void cleanupDevFiles(const std::wstring& gameDir) {
@@ -1092,11 +2031,10 @@ static bool writeSettingsJson(const std::string& json) {
     size_t p = 0;
     JVal r = jparse(json, p);
     if (r.type != JVal::OBJ) return false;
-    writeToml(r, g_ini, g_cacheDir + L"\\mcla.toml");
-    return true;
+    return writeToml(r, g_ini, g_cacheDir + L"\\mcla.toml");
 }
 
-static void applyGraphicsPreset(const std::string& preset) {
+static bool applyGraphicsPreset(const std::string& preset) {
     std::string shadows = "true", ao = "true", foliage = "true", lod = "1", blur = "true";
     std::string cacheSoft = "3072", cacheHard = "3584";
     if (preset == "LOW") {
@@ -1104,34 +2042,71 @@ static void applyGraphicsPreset(const std::string& preset) {
         cacheSoft = "1024"; cacheHard = "1280";
     } else if (preset == "MEDIUM") {
         ao = "false"; blur = "false"; cacheSoft = "2048"; cacheHard = "2560";
+    } else if (preset != "HIGH") {
+        return false;
     }
-    writeSettingsJson("{\"renderer\":{\"mcla_shadows\":" + shadows + ",\"mcla_ambient_occlusion\":" + ao +
+    return writeSettingsJson("{\"renderer\":{\"mcla_shadows\":" + shadows + ",\"mcla_ambient_occlusion\":" + ao +
         ",\"mcla_fullscreen_blur\":" + blur + "},\"graphics\":{\"mcla_lod_scale\":" + lod +
-        ",\"mcla_foliage_impostors\":" + foliage + "},\"_env\":{\"MCLA_TEXTURE_CACHE_SOFT_MB\":" +
-        cacheSoft + ",\"MCLA_TEXTURE_CACHE_HARD_MB\":" + cacheHard + "}}");
+        ",\"mcla_foliage_impostors\":" + foliage + ",\"mcla_texture_cache_soft_mb\":" +
+        cacheSoft + ",\"mcla_texture_cache_hard_mb\":" + cacheHard + "}}");
 }
 
-static void applyControlPreset(const std::string& preset) {
-    std::string t = "W", b = "S", l = "A", r = "D", prompts = "pc";
-    if (preset == "XBOX") { t = "W"; b = "S"; l = "A"; r = "D"; prompts = "xbox"; }
-    if (preset == "CUSTOM") return;
-    writeSettingsJson("{\"input\":{\"mcla_button_prompts\":\"" + prompts + "\",\"mcla_key_throttle\":\"" + t +
-        "\",\"mcla_key_brake\":\"" + b + "\",\"mcla_key_steer_left\":\"" + l +
-        "\",\"mcla_key_steer_right\":\"" + r + "\"}}");
+static bool applyControlPreset(const std::string& preset) {
+    if (preset != "WASD" && preset != "XBOX") return false;
+    const std::string prompts = preset == "XBOX" ? "xbox" : "auto";
+    return writeSettingsJson(R"({"input":{"mcla_key_throttle":"W","mcla_key_brake":"S","mcla_key_steer_left":"A","mcla_key_steer_right":"D","mcla_button_prompts":")" + prompts + R"("}})");
 }
 
-static void resetKeymap() {
-    writeSettingsJson("{\"input\":{\"mcla_key_throttle\":\"W\",\"mcla_key_brake\":\"S\",\"mcla_key_steer_left\":\"A\",\"mcla_key_steer_right\":\"D\",\"mcla_button_prompts\":\"auto\"}}");
+static bool resetKeymap() {
+    return writeSettingsJson(R"({"input":{
+        "mcla_kb_control_style":"stick","mcla_button_prompts":"auto",
+        "mcla_key_throttle":"W","mcla_key_brake":"S","mcla_key_steer_left":"A","mcla_key_steer_right":"D",
+        "mcla_key_handbrake":"Space","mcla_key_nitro":"LShift","mcla_key_look_back":"K","mcla_key_cam_view":"I",
+        "mcla_key_cam_left":"J","mcla_key_cam_right":"L","mcla_key_horn":"H",
+        "mcla_key_dpad_up":"Up","mcla_key_dpad_down":"Down","mcla_key_dpad_left":"Left","mcla_key_dpad_right":"Right",
+        "mcla_key_a":"Return","mcla_key_b":"Escape,Backspace","mcla_key_x":"C","mcla_key_y":"V",
+        "mcla_key_back":"B","mcla_key_start":"Tab,P","mcla_key_left_shoulder":"Q","mcla_key_right_shoulder":"E",
+        "mcla_key_left_thumb":"1","mcla_key_right_thumb":"2","mcla_key_lt":"U","mcla_key_rt":"O",
+        "mcla_key_ry_up":"Numpad8","mcla_key_ry_down":"Numpad2","mcla_key_rx_left":"Numpad4","mcla_key_rx_right":"Numpad6"
+    }})");
+}
+
+static void refreshSettings(bool replace = false) {
+    eval("window.MCLALauncherAPI?.loadConfig(" + tomlToJson() + (replace ? ", true);" : ");"));
 }
 
 static bool backupConfig() {
     const std::wstring src = g_cacheDir + L"\\mcla.toml";
     if (!exists(src)) return false;
-    return CopyFileW(src.c_str(), (src + L".bak").c_str(), FALSE) != FALSE;
+    std::vector<wchar_t> env(32768);
+    if (GetPrivateProfileSectionW(L"env", env.data(), (DWORD)env.size(), g_ini.c_str()) == env.size() - 2) return false;
+    wchar_t resolution[64] = {};
+    GetPrivateProfileStringW(L"launcher", L"res", L"", resolution, _countof(resolution), g_ini.c_str());
+    std::string startup = "[launcher]\r\nres=" + narrow(resolution) + "\r\n[env]\r\n";
+    for (const wchar_t* entry = env.data(); *entry; entry += wcslen(entry) + 1)
+        startup += narrow(entry) + "\r\n";
+    return writeFileAtomic(src + L".bak.ini", startup) &&
+           writeFileAtomic(src + L".bak", slurp(src));
+}
+
+static bool restoreConfig() {
+    const std::wstring dst = g_cacheDir + L"\\mcla.toml";
+    const std::wstring bak = dst + L".bak";
+    if (!exists(bak)) return false;
+    const std::wstring startup = bak + L".ini";
+    if (!exists(startup)) return writeFileAtomic(dst, slurp(bak));
+    std::vector<wchar_t> env(32768);
+    if (GetPrivateProfileSectionW(L"env", env.data(), (DWORD)env.size(), startup.c_str()) == env.size() - 2) return false;
+    wchar_t resolution[64] = {};
+    GetPrivateProfileStringW(L"launcher", L"res", L"", resolution, _countof(resolution), startup.c_str());
+    if (!writeFileAtomic(dst, slurp(bak))) return false;
+    return WritePrivateProfileSectionW(L"env", env.data(), g_ini.c_str()) &&
+           WritePrivateProfileStringW(L"launcher", L"res", resolution[0] ? resolution : nullptr, g_ini.c_str());
 }
 
 struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
     ULONG ref = 1;
+    virtual ~MsgHandler() = default;
     STDMETHOD(QueryInterface)(REFIID iid, void** pp) override {
         if (iid == IID_IUnknown || iid == IID_ICoreWebView2WebMessageReceivedEventHandler) { *pp = this; AddRef(); return S_OK; }
         *pp = nullptr; return E_NOINTERFACE;
@@ -1149,17 +2124,39 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
         const JVal* a = jget(root, "action");
         std::string action = (a && a->type == JVal::STR) ? a->s : "";
         const JVal* pl = jget(root, "payload");
+        const auto detail = [&](const char* key) {
+            const JVal* value = pl ? jget(*pl, key) : nullptr;
+            return value ? value : jget(root, key);
+        };
         const JVal* ex = jget(root, "extra");
         if (!ex && pl) ex = jget(*pl, "extra");
         const JVal* tm = ex ? jget(*ex, "toml") : nullptr;
         JVal none; const JVal& extraToml = tm ? *tm : none;
 
+        // LARecomp settings have no MCLA install marker: saving and launching
+        // larecomp.toml is the whole write path and must not be gated by it.
+        if (action == "saveLarecomp" || action == "launchLarecomp") {
+            if (!g_larecompMode) return S_OK;
+            const std::string toml = (tm && tm->type == JVal::STR) ? tm->s : std::string();
+            if (!saveLarecompToml(toml)) {
+                eval("if(window.showToast)showToast('COULD NOT SAVE LARECOMP SETTINGS');");
+                return S_OK;
+            }
+            if (action == "launchLarecomp") launchLarecomp();
+            return S_OK;
+        }
+
+        // Actions below require a recognised install. Most write settings; the
+        // precache action is read-only but still needs the trusted engine.
         const bool settingsWrite = action == "optionChanged" || action == "saveConfig" || action == "restoreDefaults" ||
             action == "applyGraphicsPreset" || action == "applyControlPreset" || action == "resetKeymap" ||
-            action == "saveModlist" || action == "launchGame";
-        if (settingsWrite && !checkInstall(g_gameDir, g_uiDir).markerValid) { eval("if(typeof mclaBadInput==='function'){mclaBadInput('locked-row')}"); return S_OK; }
+            action == "saveModlist" || action == "backupConfig" || action == "restoreConfig" ||
+            action == "importCareerSave" || action == "openCareerSaves" || action == "launchGame" ||
+            action == "precachePipelines";
+        if (settingsWrite && !checkInstall(g_gameDir, g_uiDir, false).markerValid) { eval("if(typeof mclaBadInput==='function'){mclaBadInput('locked-row')}"); return S_OK; }
 
         if (action == "ready") {
+            eval("window.MCLALauncherAPI?.setReleaseVersion('" + std::string(kLauncherVersion) + "');");
             wchar_t lang[16] = {};
             GetPrivateProfileStringW(L"launcher", L"installLang", L"en", lang, 16, g_ini.c_str());
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setInstallLanguage){window.MCLALauncherAPI.setInstallLanguage('" + normalizeLang(narrow(lang)) + "')}");
@@ -1167,24 +2164,25 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
             GetPrivateProfileStringW(L"launcher", L"uiFontScale", L"1.18", fs, 32, g_ini.c_str());
             GetPrivateProfileStringW(L"launcher", L"uiBlur", L"8", bl, 32, g_ini.c_str());
             GetPrivateProfileStringW(L"launcher", L"uiAnim", L"1", an, 8, g_ini.c_str());
-            GetPrivateProfileStringW(L"launcher", L"uiGlow", L"6", gs, 32, g_ini.c_str());
+            GetPrivateProfileStringW(L"launcher", L"uiGlow", L"0.45", gs, 32, g_ini.c_str());
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadUiPrefs){window.MCLALauncherAPI.loadUiPrefs({fontScale:" + narrow(fs) + ",blur:" + narrow(bl) + ",anim:" + std::string(an[0] == L'0' ? "0" : "1") + ",glow:" + narrow(gs) + ",drag:" + std::string(g_windowDrag ? "1" : "0") + "})}");
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setInstallSource){window.MCLALauncherAPI.setInstallSource('" + jesc(narrow(g_installSource)) + "')}");
             if (!g_installMode) adoptExistingInstall(g_gameDir, g_uiDir);
-            const InstallCheck install = checkInstall(g_gameDir, g_uiDir);
-            if (install.markerValid && install.markerNeedsRefresh) writeReadyMarker(g_gameDir, g_uiDir);
-            eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
+            const InstallCheck install = checkInstall(g_gameDir, g_uiDir, true);
+            if (install.markerValid && install.markerNeedsRefresh) writeReadyMarker(g_gameDir, g_uiDir, false);
+            eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir, false) + ")}");
             wchar_t cancelled[8] = {};
             GetPrivateProfileStringW(L"launcher", L"installCancelled", L"", cancelled, 8, g_ini.c_str());
             (void)cancelled;
             const bool installed = install.markerValid;
             if (installed && !g_cvarJson.empty()) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadCVars){window.MCLALauncherAPI.loadCVars(" + g_cvarJson + ");}");
-            if (installed) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadConfig){window.MCLALauncherAPI.loadConfig(" + tomlToJson() + ");}");
+            if (installed) refreshSettings(true);
             if (installed) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + listModsJson() + ");}");
+            if (g_larecompMode) startLarecompDump();
         } else if (action == "getInstallStatus") {
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
         } else if (action == "setInstallLanguage") {
-            const JVal* lv = jget(root, "language");
+            const JVal* lv = detail("language");
             std::string lv2 = (lv && lv->type == JVal::STR) ? lv->s : "en";
             lv2 = normalizeLang(lv2);
             WritePrivateProfileStringW(L"launcher", L"installLang", widen(lv2).c_str(), g_ini.c_str());
@@ -1215,76 +2213,84 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
             ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
             ofn.lpstrTitle = L"Select the game ISO";
             if (GetOpenFileNameW(&ofn)) {
-                HANDLE h = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-                char magic[8] = {};
-                bool valid = false;
-                if (h != INVALID_HANDLE_VALUE) {
-                    LARGE_INTEGER off{}; off.QuadPart = 0x8001;
-                    if (SetFilePointerEx(h, off, nullptr, FILE_BEGIN)) {
-                        DWORD got = 0; ReadFile(h, magic, 5, &got, nullptr);
-                        valid = (got == 5 && memcmp(magic, "CD001", 5) == 0);
-                    }
-                    CloseHandle(h);
-                }
-                if (valid) {
+                std::string error;
+                if (verifyIso(file, error)) {
                     g_isoPath = file;
                     WritePrivateProfileStringW(L"launcher", L"isoPath", file, g_ini.c_str());
                     eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.setInstallSource){window.MCLALauncherAPI.setInstallSource('" + jesc(narrow(file)) + "')}");
                 } else {
-                    eval("if(typeof mclaBadInput==='function'){mclaBadInput('bad-iso')}");
+                    eval("if(typeof mclaBadInput==='function'){mclaBadInput('bad-iso',\"" + jesc(error) + "\")}");
                 }
             }
         } else if (action == "runInstall") {
-            const JVal* sv = jget(root, "source");
+            const JVal* sv = detail("source");
             if (sv && sv->type == JVal::STR && !sv->s.empty()) { g_installSource = widen(sv->s); WritePrivateProfileStringW(L"launcher", L"installSource", g_installSource.c_str(), g_ini.c_str()); }
             std::string err;
             const bool ok = runInstall(g_installSource, g_gameDir, g_uiDir, err);
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.installFinished){window.MCLALauncherAPI.installFinished(" + std::string(ok ? "true" : "false") + ",'" + jesc(err) + "')}");
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
+            if (ok) refreshSettings(true);
         } else if (action == "cancelInstall") {
             WritePrivateProfileStringW(L"launcher", L"installCancelled", L"1", g_ini.c_str());
         } else if (action == "setUiPrefs") {
-            const JVal* f = jget(root, "fontScale"); const JVal* b = jget(root, "blur");
-            const JVal* a = jget(root, "anim"); const JVal* g = jget(root, "glow"); const JVal* d = jget(root, "drag");
+            const JVal* f = detail("fontScale"); const JVal* b = detail("blur");
+            const JVal* a = detail("anim"); const JVal* g = detail("glow"); const JVal* d = detail("drag");
             if (f) WritePrivateProfileStringW(L"launcher", L"uiFontScale", widen(f->s.empty() ? "1.18" : f->s).c_str(), g_ini.c_str());
             if (b) WritePrivateProfileStringW(L"launcher", L"uiBlur", widen(b->s.empty() ? "8" : b->s).c_str(), g_ini.c_str());
             if (a) WritePrivateProfileStringW(L"launcher", L"uiAnim", a->s == "0" ? L"0" : L"1", g_ini.c_str());
-            if (g) WritePrivateProfileStringW(L"launcher", L"uiGlow", widen(g->s.empty() ? "6" : g->s).c_str(), g_ini.c_str());
+            if (g) WritePrivateProfileStringW(L"launcher", L"uiGlow", widen(g->s.empty() ? "0.45" : g->s).c_str(), g_ini.c_str());
             if (d) { g_windowDrag = d->s != "0"; WritePrivateProfileStringW(L"launcher", L"uiWindowDrag", g_windowDrag ? L"1" : L"0", g_ini.c_str()); }
         } else if (action == "logError") {
-            const JVal* kv = jget(root, "kind");
-            const JVal* dv = jget(root, "detail");
+            const JVal* kv = detail("kind");
+            const JVal* dv = detail("detail");
             std::string kind = (kv && kv->type == JVal::STR) ? kv->s : "unknown";
             std::string detail = (dv && dv->type == JVal::STR) ? dv->s : "";
             char stamp[32]; time_t now = time(nullptr);
-            strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%SZ", gmtime(&now));
+            std::tm tm{}; gmtime_s(&tm, &now);
+            strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%SZ", &tm);
             std::string line = std::string(stamp) + "\t" + kind + "\t" + jesc(detail) + "\r\n";
             HANDLE h = CreateFileW((g_dir + L"\\launcher_errors.log").c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (h != INVALID_HANDLE_VALUE) { DWORD n = 0; WriteFile(h, line.data(), (DWORD)line.size(), &n, nullptr); CloseHandle(h); }
         } else if (action == "backupConfig") {
             eval("if(typeof showToast==='function'){showToast('BACKUP " + std::string(backupConfig() ? "SAVED" : "FAILED") + "')}");
         } else if (action == "restoreConfig") {
-            const std::wstring bak = g_cacheDir + L"\\mcla.toml.bak";
-            const bool ok = exists(bak) && CopyFileW(bak.c_str(), (g_cacheDir + L"\\mcla.toml").c_str(), FALSE) != FALSE;
+            const bool ok = restoreConfig();
             eval("if(typeof showToast==='function'){showToast('RESTORE " + std::string(ok ? "DONE" : "FAILED") + "')}");
-            if (!ok) eval("if(typeof mclaBadInput==='function'){mclaBadInput('backup-failed')}");
+            if (ok) refreshSettings(true);
         } else if (action == "checkUpdate") {
-            ShellExecuteW(nullptr, L"open", L"https://github.com/3bdull4h2008/mcla-launcher/releases", nullptr, nullptr, SW_SHOWNORMAL);
+            eval("window.MCLALauncherAPI?.checkUpdate();");
+        } else if (action == "importCareerSave") {
+            importCareerSave();
+        } else if (action == "openCareerSaves") {
+            const auto root = careerSaveRoot();
+            std::error_code ec;
+            std::filesystem::create_directories(root, ec);
+            if (!ec) openFolder(root.wstring());
+            else eval("showToast('COULD NOT OPEN CAREER SAVES');");
+        } else if (action == "openReleases") {
+            const auto result = ShellExecuteW(g_hwnd, L"open", L"https://github.com/3bdull4h2008/mcla-launcher/releases", nullptr, nullptr, SW_SHOWNORMAL);
+            if (reinterpret_cast<INT_PTR>(result) <= 32) eval("showToast('COULD NOT OPEN GITHUB RELEASES');");
         } else if (action == "resetKeymap") {
-            resetKeymap();
-            eval("if(typeof showToast==='function'){showToast('KEYMAP RESET')}");
+            const bool ok = resetKeymap();
+            if (ok) refreshSettings();
+            eval(ok ? "showToast('KEYMAP RESET');" : "showToast('KEYMAP RESET FAILED');");
         } else if (action == "applyGraphicsPreset" || action == "applyControlPreset") {
-            const JVal* pv = pl ? jget(*pl, "preset") : nullptr;
-            if (!pv || pv->type != JVal::STR) pv = jget(root, "preset");
+            const JVal* pv = detail("preset");
             const std::string preset = (pv && pv->type == JVal::STR) ? pv->s : "";
-            if (action == "applyGraphicsPreset") applyGraphicsPreset(preset); else applyControlPreset(preset);
+            if (preset == "CUSTOM") return S_OK;
+            const bool ok = action == "applyGraphicsPreset" ? applyGraphicsPreset(preset) : applyControlPreset(preset);
+            refreshSettings();
+            eval(ok ? "showToast('PRESET APPLIED');" : "showToast('PRESET FAILED');");
         } else if (action == "dragWindow") {
             if (!g_windowDrag) return S_OK;
             ReleaseCapture(); SendMessageW(g_hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        } else if (action == "precachePipelines") {
+            startPrecachePipelines();
         } else if (action == "launchGame") {
-            writeToml(extraToml, g_ini, g_cacheDir + L"\\mcla.toml"); launchGame();
+            if (writeToml(extraToml, g_ini, g_cacheDir + L"\\mcla.toml")) launchGame();
+            else eval("showToast('COULD NOT SAVE SETTINGS');");
         } else if (action == "saveConfig" || action == "optionChanged" || action == "restoreDefaults") {
-            if (tm) writeToml(extraToml, g_ini, g_cacheDir + L"\\mcla.toml");
+            if (!writeToml(extraToml, g_ini, g_cacheDir + L"\\mcla.toml")) eval("showToast('COULD NOT SAVE SETTINGS');");
         } else if (action == "listMods") {
             eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + listModsJson() + ");}");
         } else if (action == "saveModlist") {
@@ -1307,17 +2313,19 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
                 wchar_t pth[MAX_PATH];
                 BOOL ok = SHGetPathFromIDListW(pidl, pth);
                 CoTaskMemFree(pidl);
-                if (ok && hasGame(pth)) {
+                if (ok && (hasGame(pth) || hasLarecomp(pth))) {
                     wchar_t full[MAX_PATH];
                     GetFullPathNameW(pth, MAX_PATH, full, nullptr);
                     g_gameDir = full;
                     g_mclaExe = g_gameDir + L"\\mcla.exe";
+                    g_larecompExe = g_gameDir + L"\\larecomp.exe";
+                    g_larecompMode = exists(g_larecompExe);
                     g_cacheDir = g_gameDir + L"\\cache";
                     CreateDirectoryW(g_cacheDir.c_str(), nullptr);
                     WritePrivateProfileStringW(L"launcher", L"gameDir", full, g_ini.c_str());
                     adoptExistingInstall(g_gameDir, g_uiDir);
                     eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadInstallStatus){window.MCLALauncherAPI.loadInstallStatus(" + installStatusJson(g_gameDir, g_uiDir) + ")}");
-                    eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadConfig){window.MCLALauncherAPI.loadConfig(" + tomlToJson() + ");}");
+                    refreshSettings(true);
                     eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadMods){window.MCLALauncherAPI.loadMods(" + listModsJson() + ");}");
                     eval("if(window.showToast)window.showToast('GAME FOLDER UPDATED');");
                 } else {
@@ -1337,6 +2345,7 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
 
 struct NavHandler : public ICoreWebView2NavigationCompletedEventHandler {
     ULONG ref = 1;
+    virtual ~NavHandler() = default;
     STDMETHOD(QueryInterface)(REFIID iid, void** pp) override {
         if (iid == IID_IUnknown || iid == IID_ICoreWebView2NavigationCompletedEventHandler) { *pp = this; AddRef(); return S_OK; }
         *pp = nullptr; return E_NOINTERFACE;
@@ -1352,6 +2361,7 @@ struct NavHandler : public ICoreWebView2NavigationCompletedEventHandler {
 
 struct ControllerHandler : public ICoreWebView2CreateCoreWebView2ControllerCompletedHandler {
     ULONG ref = 1;
+    virtual ~ControllerHandler() = default;
     STDMETHOD(QueryInterface)(REFIID iid, void** pp) override {
         if (iid == IID_IUnknown || iid == IID_ICoreWebView2CreateCoreWebView2ControllerCompletedHandler) { *pp = this; AddRef(); return S_OK; }
         *pp = nullptr; return E_NOINTERFACE;
@@ -1405,6 +2415,7 @@ struct ControllerHandler : public ICoreWebView2CreateCoreWebView2ControllerCompl
 
 struct EnvHandler : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler {
     ULONG ref = 1;
+    virtual ~EnvHandler() = default;
     STDMETHOD(QueryInterface)(REFIID iid, void** pp) override {
         if (iid == IID_IUnknown || iid == IID_ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler) { *pp = this; AddRef(); return S_OK; }
         *pp = nullptr; return E_NOINTERFACE;
@@ -1439,7 +2450,7 @@ static bool resolveGameDir() {
         dirOf(g_dir)
     };
     for (auto& c : cand) {
-        if (!c.empty() && hasGame(c)) {
+        if (!c.empty() && (hasGame(c) || hasLarecomp(c))) {
             wchar_t full[MAX_PATH];
             GetFullPathNameW(c.c_str(), MAX_PATH, full, nullptr);
             g_gameDir = full;
@@ -1447,8 +2458,9 @@ static bool resolveGameDir() {
             return true;
         }
     }
-    g_installMode = true;
-    g_gameDir = buf[0] ? buf : g_dir;
+    const std::wstring fallback = buf[0] ? std::wstring(buf) : g_dir;
+    g_gameDir = fallback;
+    g_installMode = !hasLarecomp(fallback);
     return true;
 }
 
@@ -1506,7 +2518,40 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return HTCLIENT;
     }
     case WM_CLOSE: DestroyWindow(h); return 0;
-    case WM_DESTROY: PostQuitMessage(0); return 0;
+    case WM_DESTROY: {
+        {
+            std::lock_guard<std::mutex> lock(g_precacheMutex);
+            g_precachePending.reset();
+        }
+        g_precacheRunning.store(false);
+        {
+            std::lock_guard<std::mutex> lock(g_larecompMutex);
+            g_larecompPending.reset();
+        }
+        g_larecompRunning.store(false);
+        PostQuitMessage(0);
+        return 0;
+    }
+    case WM_APP_LARECOMP_DONE: {
+        std::unique_ptr<LarecompPayload> payload;
+        {
+            std::lock_guard<std::mutex> lock(g_larecompMutex);
+            payload = std::move(g_larecompPending);
+        }
+        g_larecompRunning.store(false);
+        if (payload) eval(larecompLoadJs(*payload));
+        return 0;
+    }
+    case WM_APP_PRECACHE_DONE: {
+        std::unique_ptr<PrecacheReport> report;
+        {
+            std::lock_guard<std::mutex> lock(g_precacheMutex);
+            report = std::move(g_precachePending);
+        }
+        g_precacheRunning.store(false);
+        if (report) eval(precacheStatusJs(*report));
+        return 0;
+    }
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -1515,8 +2560,12 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
 
     if (wcsstr(GetCommandLineW(), L"--selftest")) return selfTest();
     if (wcsstr(GetCommandLineW(), L"--extract-test")) {
-        const wchar_t* iso = _wgetenv(L"MCLA_TEST_ISO");
-        const wchar_t* dst = _wgetenv(L"MCLA_TEST_DEST");
+        wchar_t isoBuf[32768] = L"", dstBuf[32768] = L"";
+        size_t isoLen = 0, dstLen = 0;
+        _wgetenv_s(&isoLen, isoBuf, _countof(isoBuf), L"MCLA_TEST_ISO");
+        _wgetenv_s(&dstLen, dstBuf, _countof(dstBuf), L"MCLA_TEST_DEST");
+        const wchar_t* iso = isoLen ? isoBuf : nullptr;
+        const wchar_t* dst = dstLen ? dstBuf : nullptr;
         if (!iso || !dst) return 2;
         std::string err;
         bool ok = extractIso(iso, dst, err);
@@ -1530,19 +2579,23 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
         return 0;
     }
     if (wcsstr(GetCommandLineW(), L"--install-cli")) {
-        const wchar_t* iso = _wgetenv(L"MCLA_ISO");
-        const wchar_t* dst = _wgetenv(L"MCLA_GAME_DIR");
+        wchar_t isoBuf[32768] = L"", dstBuf[32768] = L"";
+        size_t isoLen = 0, dstLen = 0;
+        _wgetenv_s(&isoLen, isoBuf, _countof(isoBuf), L"MCLA_ISO");
+        _wgetenv_s(&dstLen, dstBuf, _countof(dstBuf), L"MCLA_GAME_DIR");
+        const wchar_t* iso = isoLen ? isoBuf : nullptr;
+        const wchar_t* dst = dstLen ? dstBuf : nullptr;
         if (!iso || !dst) return 2;
         g_gameDir = dst;
         g_ini = g_gameDir + L"\\mcla_launcher.ini";
         g_cacheDir = g_gameDir + L"\\cache";
         g_isoPath = iso;
         std::string err;
+        if (!verifyIso(g_isoPath, err)) { fprintf(stderr, "ISO: %s\n", err.c_str()); return 3; }
         if (!ensureEngine(g_gameDir, err)) { fprintf(stderr, "ENGINE: %s\n", err.c_str()); return 5; }
         if (!extractIso(iso, g_gameDir, err)) { fprintf(stderr, "ISO: %s\n", err.c_str()); return 3; }
         if (!writeReadyMarker(g_gameDir, L"")) { fprintf(stderr, "MARKER failed\n"); return 4; }
         cleanupDevFiles(g_gameDir);
-        warmCaches(g_gameDir);
         return 0;
     }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -1554,6 +2607,8 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int) {
     if (g_installMode) SetEnvironmentVariableW(L"MCLA_INSTALL_MODE", L"1");
     if (!exists(g_ini) && exists(g_gameDir + L"\\mcla_launcher.ini")) g_ini = g_gameDir + L"\\mcla_launcher.ini";
     g_mclaExe = g_gameDir + L"\\mcla.exe";
+    g_larecompExe = g_gameDir + L"\\larecomp.exe";
+    g_larecompMode = exists(g_larecompExe);
     dumpCVars();
     const std::wstring ud = ensureBundledResources(hi);
     g_uiDir = ud + L"\\ui";
