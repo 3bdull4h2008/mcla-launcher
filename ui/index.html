@@ -370,6 +370,12 @@
     opacity: 1;
   }
 
+  #lrSetup { position: absolute; inset: 0; z-index: 20; background: var(--mcla-screen-bg); display: flex; flex-direction: column; }
+  #lrSetupTitle { margin: 34px 22px 6px; font-size: 30px; font-weight: 700; color: var(--mcla-cyan); letter-spacing: 1px; }
+  #lrSetupPhase { margin: 0 22px 14px; font-size: 16px; color: var(--mcla-text-dim); min-height: 20px; }
+  #lrSetupBar { margin: 0 22px; height: 10px; border: 1px solid var(--mcla-divider); }
+  #lrSetupFill { height: 100%; width: 0; background: var(--mcla-yellow); transition: width .25s linear; }
+  #lrSetupLog { margin: 16px 22px 0; font-size: 13px; color: var(--mcla-text-dim); white-space: pre-line; }
   .sub-header-bar {
     position: relative;
     z-index: 2;
@@ -3601,9 +3607,12 @@ window.MCLALauncherAPI = {
     }
     window.__larecompState = state;
     window.__larecompMode = true;
+    window.__larecompManifest = payload && payload.manifest ? payload.manifest : null;
+    window.__lrProfiles = payload && payload.profiles && Array.isArray(payload.profiles.list) ? payload.profiles : { list: [], marker: '' };
+    mclaLarecompInitProfile();
     const prev = activeConfig;
     const merged = JSON.parse(JSON.stringify(activeSchema));
-    merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat(lrSchema.tabs || []);
+    merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat([mclaLarecompProfileTab()], lrSchema.tabs || []);
     window.MCLALauncherAPI.loadSchema(merged);
     const kept = {};
     Object.keys(prev || {}).forEach(tabId => {
@@ -3612,6 +3621,39 @@ window.MCLALauncherAPI = {
     });
     if (Object.keys(kept).length) window.MCLALauncherAPI.loadConfig(kept);
     if (payload && payload.error && window.showToast) showToast('LARECOMP: ' + String(payload.error).slice(0, 64));
+  },
+  /* LARecomp setup progress from the host: one event per phase/step/result of
+     each install-manifest action, then {finished, started} once the game is up. */
+  larecompSetup: (e) => {
+    const screen = document.getElementById('hudScreen');
+    if (!screen || !e) return;
+    let box = document.getElementById('lrSetup');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'lrSetup';
+      box.innerHTML = '<div class="sub-header-bar"><span>&lt; LARECOMP // PREPARING THE GAME &gt;</span><span class="sub-header-dim" id="lrSetupCount"></span></div>' +
+        '<div id="lrSetupTitle"></div><div id="lrSetupPhase"></div><div id="lrSetupBar"><div id="lrSetupFill"></div></div><div id="lrSetupLog"></div>';
+      screen.appendChild(box);
+      window.__lrSetupLog = [];
+    }
+    const names = { build_shader_packs: 'BUILDING SHADERS', precache_pipelines: 'PRECACHING PIPELINES', build_city_pack: 'BUILDING RT CITY DATA',
+      build_city_hit: 'BUILDING RT CITY TEXTURES', check_city_hit: 'CHECKING RT CITY DATA' };
+    if (e.finished) {
+      document.getElementById('lrSetupTitle').textContent = e.started ? 'STARTING LARECOMP' : 'COULD NOT START LARECOMP';
+      document.getElementById('lrSetupFill').style.width = '100%';
+      setTimeout(() => { box.remove(); }, e.started ? 2500 : 6000);
+      return;
+    }
+    document.getElementById('lrSetupCount').textContent = (e.index + 1) + ' / ' + e.total;
+    document.getElementById('lrSetupTitle').textContent = names[e.id] || String(e.id).toUpperCase();
+    if (e.status !== undefined) {
+      window.__lrSetupLog.push((names[e.id] || e.id) + ': ' + String(e.status).toUpperCase() + (e.ok ? '' : ' (THE GAME WILL BUILD IT)'));
+      document.getElementById('lrSetupLog').textContent = window.__lrSetupLog.slice(-4).join('\n');
+      return;
+    }
+    document.getElementById('lrSetupPhase').textContent = String(e.phase || '').toUpperCase() + (e.steps ? '  ' + e.done + ' / ' + e.steps : '');
+    const part = e.steps ? Math.min(1, e.done / e.steps) : 0;
+    document.getElementById('lrSetupFill').style.width = (100 * (e.index + part) / Math.max(1, e.total)).toFixed(1) + '%';
   },
   getConfig: () => JSON.parse(JSON.stringify(activeConfig)),
   getResolvedConfig: () => buildResolvedValues(activeSchema, activeConfig),
@@ -3821,9 +3863,47 @@ function mclaEscHtml(value) {
 
 /* LARecomp save/play: the host writes larecomp.toml from the adapter's text
    output, so it travels as extra.toml rather than the MCLA resolved config. */
+const MCLA_LR_NEW_PROFILE = 'NEW PROFILE';
+
+function mclaLarecompInitProfile() {
+  const p = window.__lrProfiles;
+  const prev = window.__lrProfileChoice;
+  const known = n => p.list.some(x => x.toLowerCase() === String(n || '').toLowerCase());
+  let pick = prev && (prev.pick === MCLA_LR_NEW_PROFILE || known(prev.pick)) ? prev.pick : '';
+  if (!pick) pick = known(p.marker) ? p.list.find(x => x.toLowerCase() === p.marker.toLowerCase()) : (p.list[0] || MCLA_LR_NEW_PROFILE);
+  window.__lrProfileChoice = { pick: pick, name: prev ? prev.name : 'Player' };
+}
+
+function mclaLarecompProfileTab() {
+  const p = window.__lrProfiles || { list: [], marker: '' };
+  const c = window.__lrProfileChoice || { pick: MCLA_LR_NEW_PROFILE, name: 'Player' };
+  return {
+    id: 'lr_profile', title: 'SAVE PROFILE', visible: true,
+    subHeaderLeft: '< LARECOMP // SAVES >', subHeaderRight: p.list.length + ' SAVE(S)',
+    options: [
+      { key: 'play_as', label: 'PLAY AS', sub: 'THE SAVE THIS START USES', type: 'cycle', visible: true,
+        values: p.list.concat([MCLA_LR_NEW_PROFILE]), default: c.pick },
+      { key: 'new_name', label: 'NEW PROFILE NAME', sub: 'LETTERS, NUMBERS, SPACES', type: 'text', maxLength: 32,
+        visible: c.pick === MCLA_LR_NEW_PROFILE, default: c.name }
+    ]
+  };
+}
+
+function mclaLarecompProfileName() {
+  const c = window.__lrProfileChoice;
+  if (!c) return '';
+  if (c.pick !== MCLA_LR_NEW_PROFILE) return c.pick;
+  const name = String(c.name || '').trim();
+  return /^[^<>:"/\\|?*\x00-\x1f.][^<>:"/\\|?*\x00-\x1f]{0,31}$/.test(name) && !/[. ]$/.test(name) ? name : '';
+}
+
 function mclaEmitLarecomp(actionName) {
   const toml = window.__larecompState && window.LarecompAdapter ? window.LarecompAdapter.toToml(window.__larecompState) : '';
   const extra = { toml: toml };
+  if (actionName === 'launchLarecomp' && window.LarecompAdapter) {
+    extra.steps = window.__larecompManifest ? window.LarecompAdapter.setupPlan(window.__larecompState, window.__larecompManifest) : [];
+    extra.profile = mclaLarecompProfileName();
+  }
   if (window.MCLAHostBridge) {
     window.MCLAHostBridge.dispatch(actionName, activeSchema, activeConfig, extra, {});
   } else if (window.chrome && window.chrome.webview) {
@@ -3837,7 +3917,7 @@ function mclaLarecompRefresh() {
   try { lrSchema = window.LarecompAdapter.toSchema(window.__larecompState); } catch (err) { return; }
   const prev = activeConfig;
   const merged = JSON.parse(JSON.stringify(activeSchema));
-  merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat(lrSchema.tabs || []);
+  merged.tabs = (merged.tabs || []).filter(t => !String(t.id).startsWith('lr_')).concat([mclaLarecompProfileTab()], lrSchema.tabs || []);
   window.MCLALauncherAPI.loadSchema(merged);
   Object.keys(prev || {}).forEach(tabId => {
     if (String(tabId).startsWith('lr_') || !activeConfig[tabId]) return;
@@ -3850,6 +3930,14 @@ function mclaLarecompRefresh() {
 function mclaLarecompApplyOption(tabId, opt, value) {
   if (!window.__larecompState || !window.LarecompAdapter) return false;
   if (!String(tabId).startsWith('lr_')) return false;
+  if (tabId === 'lr_profile') {
+    const c = window.__lrProfileChoice || { pick: MCLA_LR_NEW_PROFILE, name: 'Player' };
+    if (opt.key === 'play_as') c.pick = value;
+    if (opt.key === 'new_name') c.name = String(value || '');
+    window.__lrProfileChoice = c;
+    mclaLarecompRefresh();
+    return true;
+  }
   const valueId = opt && opt.valueMap && Object.prototype.hasOwnProperty.call(opt.valueMap, value)
     ? opt.valueMap[value] : value;
   window.__larecompState = window.LarecompAdapter.setOption(window.__larecompState, opt.key, valueId);
@@ -4243,6 +4331,7 @@ function adjustSelected(delta) {
   } else {
     return;
   }
+  if (mclaLarecompApplyOption(tabObj.id, opt, nextVal)) return;
   activeConfig[tabObj.id][opt.key] = nextVal;
   if (opt.key === 'mcla_button_prompts') renderFooterAndShoulders();
   if (mclaHandleUiOption(opt, row, nextVal)) return;

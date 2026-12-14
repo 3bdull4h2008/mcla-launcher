@@ -26,6 +26,13 @@ contract's conditions (`ui/larecomp-expr.js`, all 492 cases of `condition-tests.
 `larecomp.toml` atomically and keeps lines it does not know, and launches `larecomp.exe`.
 Tested against LARecomp `165c40c`: 138 settings in 11 tabs, none skipped.
 
+PLAY runs the game's own setup actions from `install-manifest.json` first (shader packs, pipeline
+precache and, on a ray tracing GPU, the RT city data), each only when its `when` condition holds on
+this machine, and shows their progress lines (`@shaderpack|step|...`) on a PREPARING THE GAME
+screen, so the first start of the game does not stall on them. The SAVE PROFILE tab lists the saves
+under `machine.json`'s `paths.user_root` and starts the game with `--user_name=<save>`; it writes the
+`.profile` marker first, because the SDK renames the marked save folder to a new `user_name`.
+
 ```
 node tools/test_larecomp_expr.mjs <LARecomp>/documentation/contract/condition-tests.json
 node tools/test_larecomp_adapter.mjs

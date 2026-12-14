@@ -239,6 +239,19 @@ try {
 
   const decRow = findOption(syntheticSchema, 'decRow');
   check(decRow?.default === 'B', 'decode case value picks the current label');
+
+  const manifest = readJson(path.join(exampleDir, 'install-manifest.example.json'));
+  const machineRt = readJson(path.join(exampleDir, 'machine.example.json'));
+  const machineNoRt = readJson(path.join(exampleDir, 'machine.probe-no-rt.example.json'));
+  const uiForPlan = readJson(path.join(exampleDir, 'settings-ui.example.json'));
+  const planIds = m => Adapter.setupPlan(Adapter.build({ ui: uiForPlan, machine: m, toml: '' }), manifest).map(s => s.id);
+  const rtPlan = planIds(machineRt), noRtPlan = planIds(machineNoRt);
+  console.log('setup plan (rt): ' + rtPlan.join(', '));
+  console.log('setup plan (no rt): ' + noRtPlan.join(', '));
+  check(!rtPlan.includes('dump_settings_ui') && !rtPlan.includes('probe_machine'), 'setup plan skips the probes the launcher already ran');
+  check(rtPlan[0] === 'build_shader_packs', 'setup plan starts with the shader packs');
+  check(machineNoRt.gpu?.rt_tier !== 'none' || !noRtPlan.some(id => id.startsWith('build_city')), 'setup plan drops RT city actions without RT');
+  check(Adapter.setupPlan(Adapter.build({ ui: uiForPlan, machine: machineRt, toml: '' }), null).length === 0, 'no manifest gives an empty plan');
 } catch (error) {
   failures++;
   console.log('FAIL exception: ' + (error && error.stack ? error.stack : String(error)));

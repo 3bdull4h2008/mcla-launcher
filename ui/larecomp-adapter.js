@@ -847,11 +847,44 @@
     return out.length ? out.join(eol) + eol : '';
   }
 
+  // The install manifest's batch actions the launcher runs before a start, in
+  // manifest order (it lists an action after the ones it needs), minus the two
+  // probes the launcher already ran and any whose `when` is not true here.
+  var SETUP_SKIP = { dump_settings_ui: true, probe_machine: true };
+
+  function setupPlan(state, manifest) {
+    var actions = isObject(manifest) && Array.isArray(manifest.actions) ? manifest.actions : [];
+    var engine = makeEngine(state);
+    var chosen = {};
+    var steps = [];
+    actions.forEach(function (action) {
+      if (!isObject(action) || typeof action.id !== 'string' || typeof action.flag !== 'string') return;
+      if (SETUP_SKIP[action.id] || !whenTrue(action.when, engine)) return;
+      var after = Array.isArray(action.after) ? action.after : [];
+      var blocked = after.some(function (id) {
+        return !SETUP_SKIP[id] && !chosen[id] && actions.some(function (a) { return a && a.id === id; });
+      });
+      if (blocked) return;
+      chosen[action.id] = true;
+      var stdout = isObject(action.stdout) ? action.stdout : {};
+      steps.push({
+        id: action.id,
+        flag: action.flag,
+        args: Array.isArray(action.args) ? action.args.filter(function (a) { return typeof a === 'string'; }) : [],
+        prefix: typeof stdout.prefix === 'string' ? stdout.prefix : '',
+        ok: Array.isArray(stdout.ok_results) ? stdout.ok_results.slice() : [],
+        timeout_min: typeof action.timeout_min === 'number' ? action.timeout_min : 25
+      });
+    });
+    return steps;
+  }
+
   var api = {
     build: build,
     toSchema: toSchema,
     setOption: setOption,
-    toToml: toToml
+    toToml: toToml,
+    setupPlan: setupPlan
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1854,9 +1854,17 @@ static const DWORD kLarecompTimeoutMs = 60u * 1000u;
 struct LarecompPayload {
     std::string ui = "{}";
     std::string machine = "{}";
+    std::string manifest = "null";
+    std::string profiles = "{\"list\":[],\"marker\":\"\"}";
     std::string toml;
     std::string error;
+    std::wstring userRoot;
 };
+static const UINT WM_APP_LARECOMP_JS = WM_APP + 0x53;
+static std::mutex g_larecompJsMutex;
+static std::vector<std::string> g_larecompJs;
+static std::atomic<bool> g_larecompSetupRunning(false);
+static std::wstring g_larecompUserRoot;
 static std::atomic<bool> g_larecompRunning(false);
 static std::mutex g_larecompMutex;
 static std::unique_ptr<LarecompPayload> g_larecompPending;
@@ -1915,9 +1923,220 @@ static bool runLarecompTool(const std::wstring& exe, const std::wstring& args,
 static std::string larecompLoadJs(const LarecompPayload& payload) {
     std::string js = "if(window.MCLALauncherAPI&&window.MCLALauncherAPI.loadLarecomp){"
                      "window.MCLALauncherAPI.loadLarecomp({ui:" + payload.ui +
-                     ",machine:" + payload.machine + ",toml:\"" + jesc(payload.toml) + "\"";
+                     ",machine:" + payload.machine + ",manifest:" + payload.manifest +
+                     ",profiles:" + payload.profiles + ",toml:\"" + jesc(payload.toml) + "\"";
     if (!payload.error.empty()) js += ",error:\"" + jesc(payload.error) + "\"";
     return js + "});}";
+}
+
+static void postLarecompJs(std::string js) {
+    {
+        std::lock_guard<std::mutex> lock(g_larecompJsMutex);
+        g_larecompJs.push_back(std::move(js));
+    }
+    PostMessageW(g_hwnd, WM_APP_LARECOMP_JS, 0, 0);
+}
+
+static bool larecompHexName(const std::wstring& n, size_t len) {
+    if (n.size() != len) return false;
+    for (wchar_t c : n) if (!iswxdigit(c)) return false;
+    return true;
+}
+
+static std::string larecompProfilesJson(const std::wstring& root) {
+    std::string marker;
+    if (exists(root + L"\\.profile")) {
+        marker = slurp(root + L"\\.profile").substr(0, 255);
+        while (!marker.empty() && (marker.back() == '\n' || marker.back() == '\r')) marker.pop_back();
+    }
+    std::string list;
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = root.empty() ? INVALID_HANDLE_VALUE : FindFirstFileW((root + L"\\*").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            std::wstring n = fd.cFileName, lower = n;
+            for (auto& c : lower) c = towlower(c);
+            if (n.empty() || n[0] == L'.' || lower == L"cache" || lower == L"achievements" ||
+                lower == L"ratemyride" || lower == L"leaderboards" ||
+                larecompHexName(n, 16) || larecompHexName(n, 8)) continue;
+            if (!exists(root + L"\\" + n + L"\\545407F8")) continue;
+            if (!list.empty()) list += ",";
+            list += "\"" + jesc(narrow(n)) + "\"";
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    return "{\"list\":[" + list + "],\"marker\":\"" + jesc(marker) + "\"}";
+}
+
+static std::wstring larecompGameRoot(const std::wstring& exeDir) {
+    const wchar_t* names[] = { L"MCLA_Game_Files", L"game", L"assets", L"" };
+    std::wstring dir = exeDir;
+    for (int up = 0; up < 8 && !dir.empty(); ++up) {
+        for (const wchar_t* n : names) {
+            const std::wstring cand = *n ? dir + L"\\" + n : dir;
+            WIN32_FIND_DATAW fd{};
+            HANDLE h = FindFirstFileW((cand + L"\\xarchive_*.rpf").c_str(), &fd);
+            if (h != INVALID_HANDLE_VALUE) {
+                FindClose(h);
+                if (exists(cand + L"\\default.xex")) return cand;
+            }
+        }
+        const std::wstring parent = dirOf(dir);
+        if (parent == dir) break;
+        dir = parent;
+    }
+    return {};
+}
+
+static std::vector<std::string> splitBar(const std::string& s) {
+    std::vector<std::string> out;
+    size_t start = 0;
+    for (size_t i = 0; i <= s.size(); ++i) {
+        if (i == s.size() || s[i] == '|') { out.push_back(s.substr(start, i - start)); start = i + 1; }
+    }
+    return out;
+}
+
+static std::string runLarecompStep(const std::wstring& exe, const std::wstring& args, const std::wstring& cwd,
+                                   const std::string& prefix, DWORD timeoutMs, const std::string& idJs) {
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), nullptr, TRUE };
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) return "could not start";
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si = { sizeof(si) };
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi = {};
+    std::wstring cmd = L"\"" + exe + L"\" " + args;
+    const BOOL started = CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+                                        nullptr, cwd.c_str(), &si, &pi);
+    CloseHandle(wr);
+    if (!started) { CloseHandle(rd); return "could not start"; }
+    std::string result, pending, phase;
+    const ULONGLONG deadline = GetTickCount64() + timeoutMs;
+    char buf[4096];
+    for (;;) {
+        DWORD avail = 0;
+        if (!PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr)) break;
+        if (avail == 0) {
+            if (WaitForSingleObject(pi.hProcess, 50) == WAIT_OBJECT_0) {
+                if (PeekNamedPipe(rd, nullptr, 0, nullptr, &avail, nullptr) && avail) continue;
+                break;
+            }
+            if (GetTickCount64() > deadline) { TerminateProcess(pi.hProcess, 4); result = "timed out"; break; }
+            continue;
+        }
+        DWORD got = 0;
+        if (!ReadFile(rd, buf, (std::min)(avail, (DWORD)sizeof(buf)), &got, nullptr) || !got) break;
+        pending.append(buf, got);
+        size_t nl;
+        while ((nl = pending.find('\n')) != std::string::npos) {
+            std::string line = pending.substr(0, nl);
+            pending.erase(0, nl + 1);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.compare(0, prefix.size(), prefix) != 0) continue;
+            const std::vector<std::string> f = splitBar(line.substr(prefix.size()));
+            if (f.empty()) continue;
+            if (f[0] == "phase" && f.size() >= 3) {
+                phase = f[2];
+                postLarecompJs("window.MCLALauncherAPI.larecompSetup({" + idJs + ",phase:\"" + jesc(phase) + "\",done:0,steps:" + std::to_string(atoi(f[1].c_str())) + "})");
+            } else if (f[0] == "step" && f.size() >= 3) {
+                postLarecompJs("window.MCLALauncherAPI.larecompSetup({" + idJs + ",phase:\"" + jesc(phase) + "\",done:" + std::to_string(atoi(f[1].c_str())) + ",steps:" + std::to_string(atoi(f[2].c_str())) + "})");
+            } else if (f[0] == "result" && f.size() >= 2) {
+                result = f[1];
+            }
+        }
+    }
+    WaitForSingleObject(pi.hProcess, 5000);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess); CloseHandle(rd);
+    if (result.empty()) result = code == 0 ? "ok" : "exit code " + std::to_string(code);
+    return result;
+}
+
+struct LarecompStep { std::string id, flag, prefix; std::vector<std::string> args; std::vector<std::string> ok; DWORD timeoutMs; };
+
+static bool startLarecompProcess(const std::wstring& extraArgs) {
+    const std::wstring cwd = dirOf(g_larecompExe);
+    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
+    std::wstring cmd = L"\"" + g_larecompExe + L"\"" + extraArgs;
+    if (!CreateProcessW(g_larecompExe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0, nullptr, cwd.c_str(), &si, &pi)) return false;
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    return true;
+}
+
+static bool larecompProfileNameOk(const std::string& n) {
+    if (n.empty() || n.size() > 32 || n[0] == '.' || n.back() == '.' || n.back() == ' ') return false;
+    for (unsigned char c : n) if (c < 0x20 || strchr("<>:\"/\\|?*", c)) return false;
+    return true;
+}
+
+static void prepareAndLaunchLarecomp(std::vector<LarecompStep> steps, std::string profile) {
+    if (!g_larecompMode || !exists(g_larecompExe)) {
+        MessageBoxW(g_hwnd, L"larecomp.exe not found.", L"MCLA Launcher", MB_ICONERROR);
+        return;
+    }
+    bool expected = false;
+    if (!g_larecompSetupRunning.compare_exchange_strong(expected, true)) return;
+    if (!profile.empty() && larecompProfileNameOk(profile) && !g_larecompUserRoot.empty()) {
+        CreateDirectoryW(g_larecompUserRoot.c_str(), nullptr);
+        writeFileAtomic(g_larecompUserRoot + L"\\.profile", profile);
+    } else {
+        profile.clear();
+    }
+    const std::wstring exe = g_larecompExe;
+    const std::wstring gameRoot = larecompGameRoot(dirOf(exe));
+    std::thread([exe, gameRoot, steps, profile]() {
+        const int total = (int)steps.size();
+        for (int i = 0; i < total; ++i) {
+            const LarecompStep& s = steps[i];
+            std::wstring args = widen(s.flag);
+            for (const std::string& a : s.args) {
+                if (a.find("{game_root}") != std::string::npos) {
+                    if (gameRoot.empty()) continue;
+                    std::string filled = a;
+                    filled.replace(filled.find("{game_root}"), 11, narrow(gameRoot));
+                    args += L" \"" + widen(filled) + L"\"";
+                } else if (a.find('{') == std::string::npos) {
+                    args += L" " + widen(a);
+                }
+            }
+            const std::string idJs = "id:\"" + jesc(s.id) + "\",index:" + std::to_string(i) + ",total:" + std::to_string(total);
+            postLarecompJs("window.MCLALauncherAPI.larecompSetup({" + idJs + ",phase:\"\",done:0,steps:0})");
+            const std::string status = runLarecompStep(exe, args, dirOf(exe), s.prefix, s.timeoutMs, idJs);
+            const bool ok = s.ok.empty() || std::find(s.ok.begin(), s.ok.end(), status) != s.ok.end();
+            postLarecompJs("window.MCLALauncherAPI.larecompSetup({" + idJs + ",status:\"" + jesc(status) + "\",ok:" + (ok ? "true" : "false") + "})");
+        }
+        const std::wstring extra = profile.empty() ? std::wstring() : L" \"--user_name=" + widen(profile) + L"\"";
+        const bool started = startLarecompProcess(extra);
+        postLarecompJs(std::string("window.MCLALauncherAPI.larecompSetup({finished:true,started:") + (started ? "true" : "false") + "})");
+        g_larecompSetupRunning.store(false);
+    }).detach();
+}
+
+static std::vector<LarecompStep> larecompStepsFrom(const JVal* arr) {
+    std::vector<LarecompStep> out;
+    if (!arr || arr->type != JVal::ARR) return out;
+    for (const auto& kv : arr->obj) {
+        const JVal& o = kv.second;
+        const JVal* id = jget(o, "id"); const JVal* flag = jget(o, "flag"); const JVal* prefix = jget(o, "prefix");
+        if (!id || !flag || id->type != JVal::STR || flag->type != JVal::STR || flag->s.compare(0, 2, "--") != 0) continue;
+        if (flag->s.find_first_of(" \"&|<>^") != std::string::npos) continue;
+        LarecompStep s{ id->s, flag->s, prefix && prefix->type == JVal::STR ? prefix->s : std::string(), {}, {}, 25u * 60u * 1000u };
+        if (const JVal* a = jget(o, "args"); a && a->type == JVal::ARR)
+            for (const auto& x : a->obj) if (x.second.type == JVal::STR && x.second.s.compare(0, 2, "--") == 0 && x.second.s.find('"') == std::string::npos) s.args.push_back(x.second.s);
+        if (const JVal* k = jget(o, "ok"); k && k->type == JVal::ARR)
+            for (const auto& x : k->obj) if (x.second.type == JVal::STR) s.ok.push_back(x.second.s);
+        if (const JVal* t = jget(o, "timeout_min"); t && t->type == JVal::NUM) {
+            const int m = atoi(t->s.c_str());
+            if (m > 0 && m <= 120) s.timeoutMs = (DWORD)m * 60u * 1000u;
+        }
+        out.push_back(std::move(s));
+    }
+    return out;
 }
 
 static void startLarecompDump() {
@@ -1938,6 +2157,21 @@ static void startLarecompDump() {
         payload.ui = readJsonObject(cwd + L"\\settings-ui.json", "settings-ui.json", errors);
         payload.machine = readJsonObject(cwd + L"\\machine.json", "machine.json", errors);
         payload.toml = exists(cwd + L"\\larecomp.toml") ? slurp(cwd + L"\\larecomp.toml") : std::string();
+        if (exists(cwd + L"\\install-manifest.json")) {
+            std::vector<std::string> ignored;
+            payload.manifest = readJsonObject(cwd + L"\\install-manifest.json", "install-manifest.json", ignored);
+        }
+        {
+            size_t at = 0;
+            const JVal machine = jparse(payload.machine, at);
+            const JVal* paths = jget(machine, "paths");
+            const JVal* user = paths ? jget(*paths, "user_root") : nullptr;
+            if (user && user->type == JVal::STR && !user->s.empty()) {
+                payload.userRoot = widen(user->s);
+                for (auto& c : payload.userRoot) if (c == L'/') c = L'\\';
+                payload.profiles = larecompProfilesJson(payload.userRoot);
+            }
+        }
         for (size_t i = 0; i < errors.size(); ++i) {
             if (i) payload.error += "; ";
             payload.error += errors[i];
@@ -1959,21 +2193,6 @@ static bool saveLarecompToml(const std::string& toml) {
     return writeFileAtomic(dirOf(g_larecompExe) + L"\\larecomp.toml", toml);
 }
 
-static void launchLarecomp() {
-    if (!g_larecompMode || !exists(g_larecompExe)) {
-        MessageBoxW(g_hwnd, L"larecomp.exe not found.", L"MCLA Launcher", MB_ICONERROR);
-        return;
-    }
-    const std::wstring cwd = dirOf(g_larecompExe);
-    STARTUPINFOW si = { sizeof(si) }; PROCESS_INFORMATION pi = {};
-    std::wstring cmd = L"\"" + g_larecompExe + L"\"";
-    if (CreateProcessW(g_larecompExe.c_str(), &cmd[0], nullptr, nullptr, FALSE, 0,
-                       nullptr, cwd.c_str(), &si, &pi)) {
-        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-    } else {
-        MessageBoxW(g_hwnd, L"Cannot start larecomp.exe", L"MCLA Launcher", MB_ICONERROR);
-    }
-}
 
 
 static void startPrecachePipelines() {
@@ -2142,7 +2361,11 @@ struct MsgHandler : public ICoreWebView2WebMessageReceivedEventHandler {
                 eval("if(window.showToast)showToast('COULD NOT SAVE LARECOMP SETTINGS');");
                 return S_OK;
             }
-            if (action == "launchLarecomp") launchLarecomp();
+            if (action == "launchLarecomp") {
+                const JVal* steps = ex ? jget(*ex, "steps") : nullptr;
+                const JVal* prof = ex ? jget(*ex, "profile") : nullptr;
+                prepareAndLaunchLarecomp(larecompStepsFrom(steps), prof && prof->type == JVal::STR ? prof->s : std::string());
+            }
             return S_OK;
         }
 
@@ -2539,7 +2762,19 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             payload = std::move(g_larecompPending);
         }
         g_larecompRunning.store(false);
-        if (payload) eval(larecompLoadJs(*payload));
+        if (payload) {
+            g_larecompUserRoot = payload->userRoot;
+            eval(larecompLoadJs(*payload));
+        }
+        return 0;
+    }
+    case WM_APP_LARECOMP_JS: {
+        std::vector<std::string> queue;
+        {
+            std::lock_guard<std::mutex> lock(g_larecompJsMutex);
+            queue.swap(g_larecompJs);
+        }
+        for (const std::string& js : queue) eval("if(window.MCLALauncherAPI&&window.MCLALauncherAPI.larecompSetup){" + js + "}");
         return 0;
     }
     case WM_APP_PRECACHE_DONE: {
